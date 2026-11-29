@@ -1606,6 +1606,20 @@ class App:
         tk.Label(sp_txt, text="微信扫码 · 点图片可放大", bg=ui.CARD,
                  fg=ui.TEXT3, font=(ui.FONT, 8), anchor="w").pack(fill="x")
 
+        # ---- 感谢名单（从远程 JSON 加载，改文件就生效，不用发版）----
+        self._thanks_frame = tk.Frame(b3, bg=ui.CARD)
+        self._thanks_frame.pack(fill="x", pady=(10, 2))
+        self._thanks_title = tk.Label(
+            self._thanks_frame, text="感谢名单", bg=ui.CARD, fg=ui.TEXT2,
+            font=(ui.FONT, 9, "bold"), anchor="w")
+        self._thanks_title.pack(fill="x")
+        self._thanks_body = tk.Label(
+            self._thanks_frame, text="加载中…", bg=ui.CARD, fg=ui.TEXT3,
+            font=(ui.FONT, ui.FS_SMALL), anchor="w", justify="left")
+        self._thanks_body.pack(fill="x", pady=(2, 0))
+        # 后台加载（不卡界面）
+        threading.Thread(target=self._load_thanks, daemon=True).start()
+
     # ============================================================ 外观 / 线路
     def _on_render_mode_change(self) -> None:
         """切换界面外观。立即重画，不用重启。"""
@@ -2000,7 +2014,7 @@ class App:
         else:
             # 没配 / 没启用 / 云端不可用 —— 都是走本地。
             # 本地 whisper 在 CPU 上实时率约 0.24，打游戏会抢 CPU，
-            # 这里必须让用户看见代价（竞品把「云端、本机占用低」
+            # 这里必须让用户看见代价（同类工具把「云端、本机占用低」
             # 当核心卖点，说明这是普遍痛点）。
             txt, color = f"本地识别（吃 CPU）+ {trans}", "#B45309"
             tip = ("本地识别会占用 CPU，打游戏掉帧；"
@@ -2825,6 +2839,101 @@ class App:
         self.log(f"[性能] 游戏{'在' if game_active else '不在'}前台 → "
                  f"切到{'简约' if want == 'lite' else '毛玻璃'}渲染")
 
+    @staticmethod
+    def _parse_thanks_csv(text: str) -> dict | None:
+        """解析感谢名单 CSV：name,note 两列。第一行是标题（可选）。"""
+        import csv as _csv
+        import io as _io
+        reader = _csv.reader(_io.StringIO(text))
+        rows = [r for r in reader if r and any(c.strip() for c in r)]
+        if not rows:
+            return None
+        people = []
+        for r in rows:
+            name = (r[0] if len(r) > 0 else "").strip()
+            note = (r[1] if len(r) > 1 else "").strip()
+            if not name:
+                continue
+            # 跳过表头
+            if name.lower() in ("name", "名字", "昵称", "姓名"):
+                continue
+            people.append({"name": name, "note": note})
+        return {"title": "感谢名单（按赞助先后顺序）",
+                "note": "感谢以下朋友的支持",
+                "people": people}
+
+    def _load_thanks(self) -> None:
+        """从远程加载感谢名单（CSV 或 JSON）。失败时读本地，再失败就隐藏。
+
+        优先 CSV（表格好编辑）：name,note 两列。
+        你在 GitHub 网页上改 thanks.csv 就行，不用发版。
+        """
+        data = None
+        # 1) 尝试远程 CSV → JSON
+        for fname, fmt in (("thanks.csv", "csv"), ("thanks.json", "json")):
+            url = ("https://cdn.jsdelivr.net/gh/LinDS-9A/ValoTalk@main/"
+                   f"valotalk/assets/{fname}")
+            try:
+                import urllib.request
+                req = urllib.request.Request(url, headers={"User-Agent": "ValoTalk"})
+                raw = urllib.request.urlopen(req, timeout=8).read()
+                text = raw.decode("utf-8-sig").strip()
+                if fmt == "csv" and "," in text:
+                    data = self._parse_thanks_csv(text)
+                elif fmt == "json":
+                    data = json.loads(text)
+                if data:
+                    break
+            except Exception:
+                continue
+        # 2) 读本地
+        if data is None:
+            base = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                "assets")
+            for fname, fmt in (("thanks.csv", "csv"), ("thanks.json", "json")):
+                try:
+                    with open(os.path.join(base, fname), encoding="utf-8-sig") as f:
+                        text = f.read().strip()
+                    if fmt == "csv" and "," in text:
+                        data = self._parse_thanks_csv(text)
+                    elif fmt == "json":
+                        data = json.loads(text)
+                    if data:
+                        break
+                except Exception:
+                    continue
+
+        if not data:
+            self._ui_call(self, "_hide_thanks")
+            return
+
+        people = data.get("people") or []
+        lines = []
+        for p in people:
+            name = str(p.get("name", "")).strip()
+            note = str(p.get("note", "")).strip()
+            if name and note:
+                lines.append(f"{name}（{note}）")
+            elif name:
+                lines.append(name)
+        text = "\n".join(lines) if lines else "暂无"
+        note = str(data.get("note", "")).strip()
+
+        def apply():
+            try:
+                self._thanks_title.configure(text=data.get("title", "感谢名单"))
+                display = (f"{note}\n\n{text}" if note else text)
+                self._thanks_body.configure(text=display)
+            except Exception:
+                pass
+        self._uiq.put(apply)
+
+    def _hide_thanks(self) -> None:
+        try:
+            self._thanks_frame.pack_forget()
+        except Exception:
+            pass
+
     def _review_subtitles(self) -> None:
         """热键回看最近几条字幕（队友刚说的没看清时用）。"""
         items = self.overlay.recent(5)
@@ -3499,7 +3608,7 @@ class App:
                     continue
             except Exception:
                 pass
-            # ★ 游戏在前台时自动切「简约」渲染（省 CPU，对标竞品）
+            # ★ 游戏在前台时自动切「简约」渲染（省 CPU）
             self._maybe_lite_on_game()
             img = self.ocr.grab(region)
             if img is None:
