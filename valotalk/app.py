@@ -1899,14 +1899,20 @@ class App:
         self.log(f"开关 {name} → {'开' if value else '关'}")
 
     def _refresh_devices(self, initial: bool = False) -> None:
-        outs = [d["name"] for d in capture.list_outputs()]
-        ins = [d["name"] for d in capture.list_inputs()]
-        self.cb_game["values"] = outs
-        self.cb_tts["values"] = outs
-        self.cb_mic["values"] = ins
+        # ★ 三个下拉各用各的过滤规则：
+        #   游戏输出 → 只真实扬声器/耳机（虚拟设备抓不到队友语音）
+        #   我的麦克风 → 只真实麦克风（虚拟麦克风不是用户的嘴）
+        #   TTS 输出 → 只虚拟声卡（声音要送进虚拟线缆给游戏当麦克风）
+        real_outs = [d["name"] for d in capture.list_real_outputs()]
+        virt_outs = [d["name"] for d in capture.list_virtual_outputs()]
+        real_ins = [d["name"] for d in capture.list_real_inputs()]
+        self.cb_game["values"] = real_outs
+        self.cb_tts["values"] = virt_outs
+        self.cb_mic["values"] = real_ins
         if initial:
             self._autofill_devices(quiet=True)
-        self.log(f"设备：{len(outs)} 个输出 / {len(ins)} 个输入")
+        self.log(f"设备：{len(real_outs)} 个真实输出 / "
+                 f"{len(virt_outs)} 个虚拟输出 / {len(real_ins)} 个麦克风")
 
     def _device_selfcheck(self) -> None:
         """设备自检：检测所有音频设备、自动填写、给出诊断建议。
