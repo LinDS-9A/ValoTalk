@@ -86,10 +86,30 @@ def list_outputs() -> list[dict]:
 
 
 def list_inputs() -> list[dict]:
-    """所有真实输入设备（麦克风）。"""
+    """所有可用作输入的音频设备。
+
+    include_loopback=True 把虚拟声卡输出端（CABLE Output、Voicemeeter Out）
+    也列出来 —— VALORANT 的「输入装置」下拉会显示这些，我们不列的话
+    用户就找不到对应设备名。
+
+    但普通扬声器不当麦克风用，过滤掉（除非名字带 CABLE/Voicemeeter/虚拟）。
+    """
     out = []
-    for mic in _safe(lambda: sc.all_microphones(include_loopback=False), []) or []:
-        out.append({"name": mic.name, "id": mic.id, "kind": "input"})
+    seen = set()
+    for mic in _safe(lambda: sc.all_microphones(include_loopback=True), []) or []:
+        name = mic.name or ""
+        low = name.lower()
+        # 只留：真实麦克风 + 虚拟声卡 + 默认设备
+        is_mic = any(k in low for k in ("mic", "麦克风", "麦克风阵列", "录音"))
+        is_virtual = any(k in low for k in ("cable", "voicemeeter", "虚拟",
+                                            "virtual", "mixline"))
+        is_default = "default" in low
+        if not (is_mic or is_virtual or is_default):
+            continue
+        if name in seen:
+            continue
+        seen.add(name)
+        out.append({"name": name, "id": mic.id, "kind": "input"})
     return out
 
 
