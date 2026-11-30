@@ -27,7 +27,8 @@ import numpy as np
 from . import PRERELEASE, __version__
 from . import capture, envcheck, remote, ui_theme as ui, updater, winapi
 from . import callouts
-from .audio_filter import ProcessAudioFilter, is_agent_voice
+from .audio_filter import ProcessAudioFilter
+from .team_filter import is_teammate_voice
 from .asr import WhisperASR
 from .asr_cloud import CloudASR, fix_ja_terms
 from .profiles import Profiles
@@ -2876,22 +2877,35 @@ class App:
         """
         data = None
         # 1) 尝试远程 CSV → JSON
+        #    ⚠️ 必须用 raw.githubusercontent.com 优先：
+        #    jsdelivr 的 @main 有 CDN 缓存（最长 12 小时不更新），
+        #    用户在 GitHub 上加了感谢名单，jsdelivr 还在发旧的，
+        #    表现就是「我加了人但程序里看不到」。
+        #    raw 是实时的，改完文件立刻生效。
+        _THANKS_SOURCES = (
+            ("https://raw.githubusercontent.com/LinDS-9A/ValoTalk/main/"
+             "valotalk/assets/{}", "{}"),
+            ("https://cdn.jsdelivr.net/gh/LinDS-9A/ValoTalk@main/"
+             "valotalk/assets/{}", "{}"),
+        )
         for fname, fmt in (("thanks.csv", "csv"), ("thanks.json", "json")):
-            url = ("https://cdn.jsdelivr.net/gh/LinDS-9A/ValoTalk@main/"
-                   f"valotalk/assets/{fname}")
-            try:
-                import urllib.request
-                req = urllib.request.Request(url, headers={"User-Agent": "ValoTalk"})
-                raw = urllib.request.urlopen(req, timeout=8).read()
-                text = raw.decode("utf-8-sig").strip()
-                if fmt == "csv" and "," in text:
-                    data = self._parse_thanks_csv(text)
-                elif fmt == "json":
-                    data = json.loads(text)
-                if data:
-                    break
-            except Exception:
-                continue
+            for url_pat, _ in _THANKS_SOURCES:
+                url = url_pat.format(fname)
+                try:
+                    import urllib.request
+                    req = urllib.request.Request(url, headers={"User-Agent": "ValoTalk"})
+                    raw = urllib.request.urlopen(req, timeout=8).read()
+                    text = raw.decode("utf-8-sig").strip()
+                    if fmt == "csv" and "," in text:
+                        data = self._parse_thanks_csv(text)
+                    elif fmt == "json":
+                        data = json.loads(text)
+                    if data:
+                        break
+                except Exception:
+                    continue
+            if data:
+                break
         # 2) 读本地
         if data is None:
             base = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -3521,8 +3535,11 @@ class App:
             # ★ 按进程过滤：游戏没在播音频时跳过（排除 Discord/音乐）
             if not self.audio_filter.is_game_active():
                 return
-            # ★ 特工台词过滤：短句 + 无报点特征 = 游戏内置语音
-            if is_agent_voice(job.text):
+            # ★★ 核心过滤：只翻译队友语音（包含式）。
+            #   不判断「这是不是特工台词」，而是判断「这是不是队友说话」。
+            #   队友报点有位置/数字/战术动词等特征，特工台词没有。
+            #   判断不了 = 不翻。目标：只翻队友语音。
+            if not is_teammate_voice(job.text):
                 return
             src = job.detected_lang or self._get("asr.lang_teammates", "en") or "en"
             tag = ""
@@ -3534,7 +3551,9 @@ class App:
             #   误杀队友的话可以在配置里关掉 ocr.skip_game_audio。
             if zh and bool(self._get("ocr.skip_game_audio", True)):
                 tok = zh.strip().upper().strip("[]【】（）() ")
-                if tok in ("SKIP", "跳过"):
+                # LLM 可能回 "[SKIP] B大道两个"（判断 + 翻译混在一起），
+                # 用 startswith 兜住这种情况
+                if tok in ("SKIP", "跳过") or tok.startswith("SKIP"):
                     self.log(f"[跳过] 疑似游戏配音：{job.text}")
                     return
             shown = zh or "（翻译失败）" + job.text

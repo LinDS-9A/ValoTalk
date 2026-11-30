@@ -4,6 +4,7 @@
 播放音频。游戏没在说话时跳过处理，排除 Discord、音乐播放器等干扰。
 """
 from __future__ import annotations
+import difflib
 import threading
 import time
 import logging
@@ -187,8 +188,39 @@ def is_agent_voice(text: str) -> bool:
         "安包已放置", "安包已拆除", "发现敌人", "敌人倒下",
         "回合胜利", "回合失败", "赛点", "拆除中", "已安装安包",
     }
+    # ★★★ 最高优先级：有队友报点特征词 → 一律不拦。
+    #   "Nice!" "Back!" "Rotate!" 可能是队友喊的，也可能是特工台词。
+    #   宁可多翻特工语音，绝不漏队友报点。
+    teammate_signals = (
+        "a long", "b long", "a short", "b short", "a main", "b main",
+        "mid", "heaven", "hell", "nest", "rafters", "elbow", "window",
+        "catwalk", "site", "spawn",
+        "two", "three", "one", "four", "both", "all",
+        "rotate", "push", "hold", "retreat", "flank", "trade",
+        "peek", "rush", "retake", "fake", "split", "default",
+        "watch", "cover", "save", "eco", "force",
+        "low", "lit", "one shot", "one tap", "cracked",
+        "half", "stick", "tap", "defusing", "plant", "spike",
+        "nice call", "nice try", "nt", "wp", "mb",
+        "heal", "ult", "need",
+        "back", "help", "nice", "go", "wait", "follow",
+        "sorry", "thanks", "okay", "ok", "yes", "no",
+        "run", "hide", "kill", "dead",
+    )
+    if any(sig in s for sig in teammate_signals):
+        return False
+
     if s in agent_exact:
         return True
+
+    # ★ 模糊匹配：ASR 会把台词听错（"Jokes over, you're dead" →
+    #   "Jokes over you are dead"），精确匹配就漏了。
+    #   用序列相似度和台词集比对，太像就是特工台词。
+    for ae in agent_exact:
+        if abs(len(s) - len(ae)) <= 4:
+            r = difflib.SequenceMatcher(None, s, ae).ratio()
+            if r >= 0.80:
+                return True
 
     # ---- 前缀匹配：带位置/变体的播报（"Spike spotted A site" 这类）----
     # ⚠️ 必须排除 "spike down" —— 那是队友报「包掉了」，不是特工语音
@@ -216,12 +248,24 @@ def is_agent_voice(text: str) -> bool:
         "half", "stick", "tap", "defusing", "plant", "spike",
         "nice call", "nice try", "nt", "wp", "mb",
         "heal", "ult", "need",
+        # 队友常用短句（一个词的喊话）
+        "back", "help", "nice", "go", "wait", "follow",
+        "sorry", "thanks", "okay", "ok", "yes", "no",
+        "run", "hide", "plant", "defuse", "kill", "dead",
     )
     has_signal = any(sig in s for sig in teammate_signals)
 
-    # 短句 + 无报点特征 → 大概率是特工台词
+    # ★★ 有队友报点特征词 → 一律不拦。
+    #   队友也可能喊 "Rotate!"、"Two B main!"、"Low!" 这类短句，
+    #   如果因为「短句 + 无报点特征」拦掉就是误杀。
+    #   原则：宁可多翻特工语音，绝不漏队友报点。
+    if has_signal:
+        return False
+
+    # 短句 + 无报点特征 + 不在精确表里 → 可能是特工台词
+    # （特工台词通常是固定句式，队友报点带位置/数字/战术词）
     word_count = len(s.split())
-    if word_count <= 3 and not has_signal:
+    if word_count <= 3:
         return True
 
     return False
