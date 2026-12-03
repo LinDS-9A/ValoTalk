@@ -75,6 +75,14 @@ def _load_rapidocr(threads: int = 1):
     global _OCR_ENGINE, _OCR_ENGINE_KIND
     if _OCR_ENGINE_KIND == "rapidocr" and _OCR_ENGINE is not None:
         return _OCR_ENGINE
+    # ★ 屏蔽 RapidOCR 的 "text detection result is empty" 警告：
+    #   聊天框没文字时每次截屏都打一条，刷屏烦人。这是正常行为。
+    import logging
+    _warn_log = logging.getLogger("RapidOCR")
+    if not getattr(_warn_log, "_valotalk_filtered", False):
+        _warn_log.addFilter(lambda r: "text detection result is empty"
+                           not in r.getMessage())
+        _warn_log._valotalk_filtered = True
     _limit_onnx_threads(threads, force=True)   # 必须在建 session 之前打补丁
     try:
         from rapidocr_onnxruntime import RapidOCR

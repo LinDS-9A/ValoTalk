@@ -3528,6 +3528,31 @@ class App:
             except Exception as exc:
                 self.log(f"[处理异常] {exc}")
 
+    @staticmethod
+    def _detect_lang(text: str) -> str:
+        """粗略检测文本语言：日文/中文/英文。
+
+        不用装库，靠字符范围判断：
+        - 日文假名（ひらがな/カタカナ）→ ja
+        - 中文汉字 → zh
+        - 拉丁字母 → en
+        - 混合时优先日文（因为假名只在日文里出现）
+        """
+        if not text:
+            return ""
+        has_jp_kana = any(
+            "\u3040" <= c <= "\u309f" or "\u30a0" <= c <= "\u30ff"
+            for c in text)
+        has_cjk = any("\u4e00" <= c <= "\u9fff" for c in text)
+        has_latin = any("a" <= c.lower() <= "z" for c in text)
+        if has_jp_kana:
+            return "ja"
+        if has_cjk:
+            return "zh"
+        if has_latin:
+            return "en"
+        return ""
+
     def _dispatch(self, job: Job) -> None:
         if job.kind == "teammates":
             if not self.flags["team"]:
@@ -3541,7 +3566,13 @@ class App:
             #   判断不了 = 不翻。目标：只翻队友语音。
             if not is_teammate_voice(job.text):
                 return
-            src = job.detected_lang or self._get("asr.lang_teammates", "en") or "en"
+            # ★ 翻译前自动检测语言：配置里写的语种不一定对
+            #   （用户配了英语但实际听到日文/中文），拿配置的语种去翻
+            #   会失败返回空。先用文本特征自动判断。
+            src = job.detected_lang or ""
+            if not src or src == "auto":
+                src = self._detect_lang(job.text) or \
+                    self._get("asr.lang_teammates", "en") or "en"
             tag = ""
             if job.asr_backend == "cloud":
                 tag = "〔云〕"
