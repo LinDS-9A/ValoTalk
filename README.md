@@ -20,7 +20,7 @@
 
 ## 1. 装
 
-需要 **Python 3.10–3.14** 和 **VB-Audio Virtual Cable**（把 TTS 音频送进游戏麦克风的关键，免费）。
+需要 **Python 3.14** 和 **VB-Audio Virtual Cable**（把 TTS 音频送进游戏麦克风的关键，免费）。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
@@ -30,24 +30,23 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1
 
 启动：**双击 `run.bat`**（会弹一次 UAC，点「是」—— 原因见 §3.7）。
 
-**推荐用 3.13 建个独立 venv**（`run.bat` 会优先用 `.venv`，不污染系统环境）：
+**请使用 Python 3.14 建立独立 venv**（`run.bat` 会优先用 `.venv`，不污染系统环境）：
 
 ```powershell
-py -3.13 -m venv .venv
+py -3.14 -m venv .venv
 .venv\Scripts\python.exe -m pip install -i https://mirrors.aliyun.com/pypi/simple -r requirements.txt
 .venv\Scripts\python.exe -m pip install nvidia-cublas-cu12 nvidia-cudnn-cu12   # 有 N 卡才装
 ```
 
-**支持的 Python 版本：3.10 ~ 3.14**（`setup.ps1` 会自动挑，并自己建 `.venv`）。
+**当前可用的 Python 版本：仅 3.14。** 3.10–3.13 虽然曾被安装脚本放行，但实际无法正常运行，不再作为受支持版本。
 
-3.15 现在装不了：`ctranslate2` 有 cp315 轮子，但 `onnxruntime` 只出到 cp314，
-装到最后一步会整个失败，报的还是一句看不懂的 `No matching distribution found for onnxruntime`。
+其他版本不要尝试作为运行环境；请统一安装 Python 3.14。
 
-**软件自己也会查这一点**：启动时先看 Python 版本，不在 3.10 ~ 3.14 就弹窗说清楚
+**软件自己也会查这一点**：启动时先看 Python 版本，不在 3.14 就弹窗说清楚
 （当前版本、需要哪个版本、为什么、去哪下，还能一键打开下载页），不会让你对着一屏 pip 报错猜。
 「关于」页也会一直显示当前 Python 版本和「查依赖」按钮。
 
-调试时想无视这道闸（比如在 3.15 上硬试）：
+调试时想无视这道闸（仅用于开发调试，不保证兼容）：
 
 ```powershell
 set VALOTALK_ALLOW_UNSUPPORTED_PY=1
@@ -55,9 +54,7 @@ set VALOTALK_ALLOW_UNSUPPORTED_PY=1
 
 两个装依赖时的坑（都是踩出来的）：
 
-- **Python 3.13 装不上 `rapidocr-onnxruntime`**（它 pin 了 `<3.13`，pip 报
-  `No matching distribution found`）。`requirements.txt` 已按版本分流：
-  3.12 及以下用 `rapidocr-onnxruntime`，3.13+ 用新版 `rapidocr`，代码两种都认
+- **OCR 依赖**：Python 3.14 使用新版 `rapidocr`；旧版 `rapidocr-onnxruntime` 不作为当前支持环境。
   （升级的老用户什么都不用改，装的还是原来那个包）。
 - **新版 `rapidocr` 的返回值和旧版不一样**：旧的是 `(list, elapse)` 元组，
   新的是 `RapidOCROutput` 对象（`boxes/txts/scores` 三个平行列表，且可能是
