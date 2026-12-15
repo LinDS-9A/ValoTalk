@@ -22,12 +22,13 @@ __all__ = [
     "missing_deps", "describe_python", "show_blocking_dialog", "DOWNLOAD_URL",
 ]
 
-# 当前运行环境固定为 Python 3.14。旧版本虽然可能通过 pip 安装部分依赖，
-# 但实际运行链路不兼容，因此不再放行。
-MIN_MINOR = 14
+# 3.10 ~ 3.14。
+# 上界不是拍脑袋：onnxruntime 目前只发到 cp314 轮子，3.15 上 pip 装到最后一步
+# 必失败；ctranslate2 反而有 cp315，所以「看起来能装」，坑更深。
+MIN_MINOR = 10
 MAX_MINOR = 14
 
-DOWNLOAD_URL = "https://www.python.org/downloads/release/python-3140/"
+DOWNLOAD_URL = "https://www.python.org/downloads/release/python-3139/"
 
 # 缺了这些就没法跑；名字是 import 名，不是 pip 名
 REQUIRED_IMPORTS = (
@@ -71,7 +72,7 @@ def python_problem(vi: tuple[int, int] | None = None) -> str:
     if state == "too_old":
         return (
             f"当前 Python {cur}，太旧了（需要 3.{MIN_MINOR} ~ 3.{MAX_MINOR}）。\n\n"
-            f"安装 Python 3.14，然后删掉项目里的 .venv 目录，\n"
+            f"装个 Python 3.13，然后删掉项目里的 .venv 目录，\n"
             f"双击 setup.ps1 重装一遍即可。"
         )
     return (
@@ -79,8 +80,8 @@ def python_problem(vi: tuple[int, int] | None = None) -> str:
         f"原因：onnxruntime 目前只提供到 cp314 的安装包，\n"
         f"3.{MAX_MINOR + 1} 上 pip 装到最后一步会报\n"
         f"「No matching distribution found for onnxruntime」。\n\n"
-        f"请使用 Python 3.14：删掉项目里的 .venv 目录 →\n"
-        f"安装 Python 3.14 → 双击 setup.ps1 重装一遍。"
+        f"换成 Python 3.13 即可：删掉项目里的 .venv 目录 →\n"
+        f"装 Python 3.13 → 双击 setup.ps1 重装一遍。"
     )
 
 
