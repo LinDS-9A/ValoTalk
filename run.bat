@@ -33,17 +33,9 @@ if not defined PY if exist "C:\Python311\python.exe" set "PY=C:\Python311\python
 
 if not defined PY (
     echo.
-    echo [ERROR] Python 3.14 not found.
+    echo [ERROR] Python 3.10+ not found.
     echo Install it from https://www.python.org/downloads/ and tick "Add to PATH".
     echo.
-    pause
-    exit /b 1
-)
-
-for /f %%V in ('"%PY%" -c "import sys;print(str(sys.version_info.major)+'.'+str(sys.version_info.minor))"') do set "PYVER=%%V"
-if not "%PYVER%"=="3.14" (
-    echo [ERROR] ValoTalk currently requires Python 3.14. Found %PYVER%.
-    echo Delete .venv and rerun setup.ps1 after installing Python 3.14.
     pause
     exit /b 1
 )
