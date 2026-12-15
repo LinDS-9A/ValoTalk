@@ -40,6 +40,14 @@ if not defined PY (
     exit /b 1
 )
 
+for /f %%V in ('"%PY%" -c "import sys;print(str(sys.version_info.major)+'.'+str(sys.version_info.minor))"') do set "PYVER=%%V"
+if not "%PYVER%"=="3.14" (
+    echo [ERROR] ValoTalk currently requires Python 3.14. Found %PYVER%.
+    echo Delete .venv and rerun setup.ps1 after installing Python 3.14.
+    pause
+    exit /b 1
+)
+
 set "HF_ENDPOINT=https://hf-mirror.com"
 set "PYTHONIOENCODING=utf-8"
 
