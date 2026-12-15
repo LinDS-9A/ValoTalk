@@ -35,7 +35,7 @@ _FALLBACK_ENVCHECK = '''"""降级版环境检查（自愈时未能下载到正�
 from __future__ import annotations
 import sys
 
-MIN_MINOR = 14
+MIN_MINOR = 10
 MAX_MINOR = 14
 DOWNLOAD_URL = "https://www.python.org/downloads/"
 
