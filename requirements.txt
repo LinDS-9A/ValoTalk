@@ -1,4 +1,4 @@
-# ValoTalk 运行依赖（支持 Python 3.10–3.14，推荐 3.13）
+# ValoTalk 运行依赖（当前仅支持 Python 3.14）
 numpy>=1.26
 requests>=2.31
 
