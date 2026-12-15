@@ -12,9 +12,8 @@ Set-Location $here
 Write-Host "`n=== ValoTalk 安装 ===`n" -ForegroundColor Cyan
 
 # ---------- 1. 找 Python ----------
-# ⚠️ 只认 3.10 ~ 3.14。3.15 能装 ctranslate2（有 cp315 轮子），但 onnxruntime
-#    目前只出到 cp314 —— 装到最后一步会整个失败，报的还是看不懂的
-#    "No matching distribution found for onnxruntime"。与其让人踩，不如这里就挑对。
+# 当前仅支持 Python 3.14；3.10–3.13 虽可能安装部分依赖，但实际运行不兼容。
+$MIN_MINOR = 14
 $MAX_MINOR = 14
 $candidates = @("python", "py", "D:\python\python.exe", "C:\Python314\python.exe",
                 "C:\Python313\python.exe", "C:\Python312\python.exe", "C:\Python311\python.exe",
@@ -89,7 +88,7 @@ Write-Host "`n[1/4] 安装 Python 依赖（阿里云镜像，约 1.5GB）…" -F
 & $PY -m pip install -r requirements.txt
 if ($LASTEXITCODE -ne 0) {
     Write-Host "`n依赖安装失败。常见原因：" -ForegroundColor Red
-    Write-Host "  · Python 版本不对（需要 Python 3.14，3.15 缺 onnxruntime 轮子）" -ForegroundColor DarkYellow
+    Write-Host "  · Python 版本不对（需要 Python 3.14；其他版本不受支持）" -ForegroundColor DarkYellow
     Write-Host "  · 网络问题：删掉 .venv 重跑本脚本" -ForegroundColor DarkYellow
     Write-Host "  · OCR 依赖已切换到新版 rapidocr；" -ForegroundColor DarkYellow
     Write-Host "    请确认使用 Python 3.14" -ForegroundColor DarkYellow
