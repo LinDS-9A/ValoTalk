@@ -1751,10 +1751,10 @@ class App:
                          f"{envcheck.describe_python()} 受支持")
                 return
             self.log(f"[环境] 缺 {len(missing)} 个依赖：{'、'.join(missing)}")
-            self.log("       删掉 .venv 目录 → 双击 setup.ps1 重装（会自动挑 3.10~3.14 的 Python）")
+            self.log("       删掉 .venv 目录 → 双击 setup.ps1 重装（会自动挑 Python 3.14）")
             st = envcheck.python_state()
             if st != "ok":
-                self.log(f"       注意：当前 Python {envcheck.describe_python()} 不受支持，先换 3.13")
+                self.log(f"       注意：当前 Python {envcheck.describe_python()} 不受支持，先换 Python 3.14")
         threading.Thread(target=work, daemon=True).start()
 
     def _device_row(self, parent, label: str, key: str):
