@@ -79,8 +79,8 @@ def python_problem(vi: tuple[int, int] | None = None) -> str:
         f"原因：onnxruntime 目前只提供到 cp314 的安装包，\n"
         f"3.{MAX_MINOR + 1} 上 pip 装到最后一步会报\n"
         f"「No matching distribution found for onnxruntime」。\n\n"
-        f"换成 Python 3.13 即可：删掉项目里的 .venv 目录 →\n"
-        f"装 Python 3.13 → 双击 setup.ps1 重装一遍。"
+        f"请使用 Python 3.14：删掉项目里的 .venv 目录 →\n"
+        f"安装 Python 3.14 → 双击 setup.ps1 重装一遍。"
     )
 
 
