@@ -8,7 +8,7 @@
 | **② 我说话** | 手机点一下说中文 → 翻译成英文 → TTS 念出来 | 声音通过 VB-Audio Cable 送进游戏麦克风，**队友能听见英文** |
 | **③ 左下角聊天** | 截屏 → OCR → 翻译 | 同一块字幕里显示中文 |
 
-语音识别支持本地 faster-whisper 与云端 ASR 两种后端；当前默认配置为云端 ASR，可在面板切换。文本翻译支持 LLM、Bing、Google 等后端，并带有术语处理与降级逻辑。语音合成默认使用 Edge TTS，也可切换 Windows SAPI。若要离线使用，需要选择本地 ASR、可用的离线翻译方案，并将 TTS 切换为 SAPI；默认配置并非全离线。
+识别用本地 faster-whisper（不传云端），翻译走 Bing / Google / 你的 LLM，全离线也能跑（SAPI 兜底 TTS）。
 
 > 🔴 **必须用管理员身份运行。** 无畏契约跑在 High 完整性级别，普通进程是 Medium，
 > Windows 的 UIPI 会把 Medium → High 的模拟按键**静默丢弃**（`SendInput` 还照样返回成功），
@@ -20,7 +20,7 @@
 
 ## 1. 装
 
-需要 **Python 3.14** 和 **VB-Audio Virtual Cable**（把 TTS 音频送进游戏麦克风的关键，免费）。
+需要 Python 3.10+ 和 **VB-Audio Virtual Cable**（把 TTS 音频送进游戏麦克风的关键，免费）。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
@@ -30,23 +30,24 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1
 
 启动：**双击 `run.bat`**（会弹一次 UAC，点「是」—— 原因见 §3.7）。
 
-**请使用 Python 3.14 建立独立 venv**（`run.bat` 会优先用 `.venv`，不污染系统环境）：
+**推荐用 3.13 建个独立 venv**（`run.bat` 会优先用 `.venv`，不污染系统环境）：
 
 ```powershell
-py -3.14 -m venv .venv
+py -3.13 -m venv .venv
 .venv\Scripts\python.exe -m pip install -i https://mirrors.aliyun.com/pypi/simple -r requirements.txt
 .venv\Scripts\python.exe -m pip install nvidia-cublas-cu12 nvidia-cudnn-cu12   # 有 N 卡才装
 ```
 
-**当前可用的 Python 版本：仅 3.14。** 3.10–3.13 虽然曾被安装脚本放行，但实际无法正常运行，不再作为受支持版本。
+**支持的 Python 版本：3.10 ~ 3.14**（`setup.ps1` 会自动挑，并自己建 `.venv`）。
 
-其他版本不要尝试作为运行环境；请统一安装 Python 3.14。
+3.15 现在装不了：`ctranslate2` 有 cp315 轮子，但 `onnxruntime` 只出到 cp314，
+装到最后一步会整个失败，报的还是一句看不懂的 `No matching distribution found for onnxruntime`。
 
-**软件自己也会查这一点**：启动时先看 Python 版本，不在 3.14 就弹窗说清楚
+**软件自己也会查这一点**：启动时先看 Python 版本，不在 3.10 ~ 3.14 就弹窗说清楚
 （当前版本、需要哪个版本、为什么、去哪下，还能一键打开下载页），不会让你对着一屏 pip 报错猜。
 「关于」页也会一直显示当前 Python 版本和「查依赖」按钮。
 
-调试时想无视这道闸（仅用于开发调试，不保证兼容）：
+调试时想无视这道闸（比如在 3.15 上硬试）：
 
 ```powershell
 set VALOTALK_ALLOW_UNSUPPORTED_PY=1
@@ -54,7 +55,9 @@ set VALOTALK_ALLOW_UNSUPPORTED_PY=1
 
 两个装依赖时的坑（都是踩出来的）：
 
-- **OCR 依赖**：Python 3.14 使用新版 `rapidocr`；旧版 `rapidocr-onnxruntime` 不作为当前支持环境。
+- **Python 3.13 装不上 `rapidocr-onnxruntime`**（它 pin 了 `<3.13`，pip 报
+  `No matching distribution found`）。`requirements.txt` 已按版本分流：
+  3.12 及以下用 `rapidocr-onnxruntime`，3.13+ 用新版 `rapidocr`，代码两种都认
   （升级的老用户什么都不用改，装的还是原来那个包）。
 - **新版 `rapidocr` 的返回值和旧版不一样**：旧的是 `(list, elapse)` 元组，
   新的是 `RapidOCROutput` 对象（`boxes/txts/scores` 三个平行列表，且可能是
@@ -358,41 +361,233 @@ netsh advfirewall firewall add rule name="ValoTalk Remote" dir=in action=allow p
 
 界面上有两处都叫「模型」，用途完全不同，先分清：
 
-| | 语音识别配置 | 翻译配置 |
+| | 开始按钮旁边的「模型」 | 翻译后端里的 `model` 输入框 |
 |---|---|---|
-| 用途 | 把队友语音转成文字 | 把识别文本翻译成目标语言 |
-| 后端 | 本地 faster-whisper 或云端 ASR | LLM、Bing、Google 等 |
-| 运行位置 | 本机或所选服务商 | 本机网络请求到所选服务商 |
-| API key | 本地识别不需要；云端识别通常需要 | LLM 通常需要；公共机翻后端通常不需要 |
-| 成本 | 本地主要消耗 CPU/GPU；云端按服务商计费 | 取决于所选翻译后端 |
+| 是什么 | **本地语音识别**（Whisper） | **云端翻译**（qwen-plus / deepseek-chat 等） |
+| 干什么 | 把队友的英文语音转成文字 | 把文字翻译成中文 |
+| 跑在哪 | **你自己的电脑** | 阿里 / DeepSeek 的服务器 |
+| **需要 key 吗** | **完全不需要** | **需要**（可选，不填也能用） |
+| 花钱吗 | 免费 | 按 token 计费，约每万句几毛钱 |
+| 体积 | 75 MB ～ 1.5 GB（首次下载，缓存在 `models/`） | 0，就是一次网络请求 |
 
-**注意：当前 `config.py` 默认 `asr.backend` 为 `cloud`，并非默认纯本地识别。** 可在面板或配置中切换后端；云端 ASR 的服务商、模型和凭据可复用模型配置，也可单独覆盖。
+**一句话：语音识别 0 个 key，纯本地离线跑；翻译可以配 LLM，不配也能用免费的 Bing。**
 
-### 4.1 语音识别后端（本地 / 云端）
+### 4.1 语音识别模型（Whisper，不需要任何 key）
 
-ValoTalk 提供两种队友语音识别方式，由 `asr.backend` 控制：
+**队友语音的语种由「游戏服务器」决定**，面板音频设备区有个下拉框：
 
-| 后端 | 配置值 | 说明 |
+| 选择 | 识别语言 | 适用 |
 |---|---|---|
-| 本地识别 | `local` | 使用 faster-whisper，模型下载到 `models/`；音频在本机处理，不需要云端 ASR key。性能取决于 CPU / GPU。 |
-| 云端识别 | `cloud` | 通过配置的 ASR 服务商识别；需要按服务商要求配置地址、模型和凭据。 |
+| **港/美服（英语）** | 英语 `en` | 港服、美服、大多数国际服 |
+| **日服（日语）** | 日语 `ja` | 日服 |
 
-**当前源码默认值是 `cloud`。** `asr.cloud_provider` 留空时会根据服务地址判断；也可以指定 `dashscope`、`openai` 或 `deepseek`。其中 DeepSeek 的 `/tools/asr` 并非官方标准接口，只有确认你的中转服务支持时才使用。
+> 俄服和韩服无畏契约没有，所以没做这两个语种。
 
-云端 ASR 的 `cloud_base_url`、`cloud_model`、`cloud_api_key` 留空时，会按 `config.py` 的说明复用翻译模型配置或采用服务商默认模型；需要分开使用服务商时，再单独填写覆盖值。模型配置库也可以分别为 ASR 与 LLM 选择配置。
+实测两种模式：
 
-队友语音的语言可设为自动识别，或根据实际服务器选择英语 / 日语等支持语言。语种选择会影响识别提示、翻译目标语言与 TTS 音色；具体可用语言以当前服务商和界面选项为准。
+| 服务器 | 队友说 | 识别 | 中文译文 |
+|---|---|---|---|
+| 港/美服 | `Enemy one tap on A site, watch the flank.` | ✓ 0.32s | 敌人包点一枪头，注意绕后 |
+| 日服 | `Aサイトに敵、フランクに注意。` | ✓ 0.29s | A点有敌人，小心绕后！ |
 
-日语游戏术语示例：
+日语模式会自动带上战术术语提示词，因为日语同音字极多——`敵`（敌人）和`適`（适合）都读 `てき`，不加提示会把「有敌人」听成「适合」，整句意思就废了。
 
-```text
+日式术语也做了专门约束（`フランク=绕后`，不然会被译成人名「弗兰克」）：
+
+```
 Aサイトに敵、フランクに注意。  → A点有敌人，小心绕后！
 Bサイトにスパイク設置          → B点下包
 敵が一人残り、ローテート中      → 敌人还剩一个，正在转点
 味方がエコー中                 → 队友经济局
 ```
 
-日语语音常见的误译来自同音词和游戏专有名词，例如 `フランク` 应按战术语境译为「绕后」，而不是人名「弗兰克」。翻译效果取决于所选后端、提示词与术语表。
+#### 日服模式：识别和翻译都走大模型
+
+选「日服（日语）」后，整条链路都跟着变，**而且切到大模型**：
+
+| | 港/美服 | 日服 |
+|---|---|---|
+| 语音识别 | **本地** faster-whisper | **云端** `qwen3-asr-flash` |
+| 翻译 | LLM 优先，失败降级机翻 | **只走 LLM**，不降级 |
+| 我说的中文翻成 | 英语 | 日语 |
+| TTS 音色 | 47 个英文音色 | 2 个日语音色 |
+| 常用喊话直出 | 89 条英文 | 58 条日语 |
+
+切到日服后，服务器那一行右边会显示 **`☁ 大模型识别 + LLM 翻译`**，日志里也会写明。
+
+##### 为什么日服要换大模型
+
+**机翻完全不懂日语游戏术语**，实测对比：
+
+| 日语原句 | LLM 翻译 | Bing 机翻 |
+|---|---|---|
+| Aサイトに敵、フランクに注意。 | A点有敌人，小心**绕后**！ | 注意A点的敌人，注意**弗兰克** |
+| オペレーター持ってる、出ないで。 | 我拿**大狙**，别出去。 | 我有**接线员，别接电话** |
+| スポイク設置した。 | **炸弹已下** | 已安装**吸管** |
+| 相手エコーだから、慎重に。 | 对面是**经济局**，小心点。 | 因为对方是**ECHO** |
+| スパイク解除に行くから | 我去**拆包**，掩护我 | 我要去**解除尖刺** |
+
+所以日服模式**只走 LLM**（`translate.backend` 设成什么都一样），
+没配 LLM key 时会退回机翻并在日志里警告 —— 有错译文总比没有强。
+
+##### 云端识别：可以接任意一家
+
+**不绑定某个服务商**，改配置就能换：
+
+| 服务商 | `cloud_provider` | 端点 | 备注 |
+|---|---|---|---|
+| **跟着翻译那栏** | 留空 | 用 `translate.llm.base_url` | 默认行为，一套 key 走天下 |
+| **阿里云百炼** | `dashscope` | 原生多模态接口 | `qwen3-asr-flash` |
+| **OpenAI / 硅基流动 / Groq / 火山 / 自建** | `openai` | `POST {base}/audio/transcriptions` | 标准 OpenAI 兼容格式 |
+| **DeepSeek** | `deepseek` | `POST {base}/tools/asr` | ⚠️ 官方 API Reference 里查不到这个端点，只有确认你的中转支持时才用 |
+
+**2026-11-23 之后：识别默认跟着翻译那栏走。** `asr.cloud_base_url` /
+`cloud_model` / `cloud_api_key` 留空时，识别直接复用 `translate.llm` 的同名字段 ——
+填过一次 LLM，识别就不用再配一遍。要单独用别家，才填 `asr.cloud_*` 覆盖。
+
+```jsonc
+// ① 最省事：跟着翻译那栏（什么都不用填）
+"asr": { "backend": "cloud" },
+"translate.llm": {
+  "base_url": "https://api.siliconflow.cn/v1",
+  "model": "Qwen/Qwen2.5-7B-Instruct",
+  "api_key": "sk-..."            // 识别沿用这把 key
+}
+
+// ② 识别单独用百炼（翻译仍走上面那家）
+"asr": {
+  "cloud_provider": "dashscope",
+  "cloud_model": "qwen3-asr-flash",
+  "cloud_api_key": "sk-..."       // 百炼的 key，和翻译那把不同
+}
+
+// ③ 本机 whisper-server（音频不出本机，走 OpenAI 兼容协议）
+"asr": {
+  "cloud_provider": "openai",
+  "cloud_base_url": "http://127.0.0.1:8080/v1",
+  "cloud_model": "whisper-1"
+}
+```
+
+`cloud_provider` 留空时会按 **实际生效的 base_url**（识别专用优先，其次翻译那栏）
+自动判断：含 `deepseek` → DeepSeek，含 `dashscope`/`qianwen` → 阿里云，其它 → OpenAI 兼容。
+
+**面板上有个「识别服务」卡（配置页）**：
+
+- **服务**下拉：跟随翻译 / 阿里云百炼 / OpenAI 兼容 / DeepSeek
+- **地址 / 模型 / 密钥**三个框：**留空就跟随「翻译」那栏**，要单独用别家才填。
+  三项都清空 = 回到跟随模式；只填一项也行（比如只换地址不改 key）
+- **测一下**：真发 0.5 秒音频打一次接口，401/404 直接说人话：
+
+| 报错 | 面板上会写 |
+|---|---|
+| 401 / 403 | `xxx 拒绝了这把密钥（HTTP 401）：key 填错，或者这个 key 没开通语音识别` |
+| 404 | `xxx 没有这个识别接口（HTTP 404）：地址可能不是 OpenAI 兼容的 /v1，或者这家根本不提供语音识别` |
+| 401 + provider=deepseek | `DeepSeek 官方没有语音识别接口，密钥再对也没用 —— 识别请换阿里云百炼 / OpenAI 兼容的服务` |
+| 429 | `xxx 限流了（HTTP 429），等一会儿再试或换一家` |
+
+地址填了但和服务协议对不上时，日志会提醒一句（比如选了「阿里云百炼」却填了硅基流动的地址）。
+
+**模型名不会跟着翻译那栏走**：`deepseek-chat` / `qwen-plus` 是聊天模型，
+拿去请求 `/audio/transcriptions` 只会 400，所以 OpenAI 兼容那边默认 `whisper-1`。
+
+**按 key 认服务商的坑**：DeepSeek 的 key 只能做翻译，不能做识别。
+它的 API Reference 只有 chat completion，没有 `/audio/transcriptions`；
+把 ds 的 key 填进识别栏，返回的只会是 401（而不是 404），很容易误判成"key 填错了"。
+
+**隐私说明**：云端识别会把音频发到**你配置的那个服务**，不是固定某家。
+不想上传就把 `asr.backend` 设成 `local`，全部在本机识别。
+
+##### 阿里云 vs DeepSeek 实测对比
+
+6 条真实日语战术语句：
+
+| | 阿里云 qwen3-asr-flash | DeepSeek |
+|---|---|---|
+| 识别延迟 | 352 ms | 399 ms |
+| 需要术语纠正 | 2/6 | 2/6 |
+| 翻译延迟（qwen-plus / deepseek-flash） | 0.91 s | 1.07 s |
+| 翻译语义正确 | 6/6 | 6/6 |
+
+**两家识别出的错误几乎一样**（都会把 `ウルト` 听成 `売ると`、`ローテート`
+听成 `ロテート`），所以术语纠正表对两家都必要。选哪家看手头有哪个 key。
+
+##### 延迟
+
+实测（**关键是复用 HTTP 连接**）：
+
+| 音频长度 | 首次（TLS 握手） | 之后 |
+|---|---|---|
+| 2.04s | 3.45s | 0.34s |
+| 3.31s | 0.40s | 0.35s |
+| 6.12s | 0.48s | 0.44s |
+
+本地 whisper small 约 0.35s，所以**预热之后云端不比本地慢**。程序启动
+（或切到日服）时会自动预热，第一句话不会卡。
+
+##### 同音字纠正
+
+大模型 ASR 也会听错，比如把 `ウルト`（大招）听成 `売ると`（会卖掉）。
+`qwen3-asr-flash` 是专用 ASR 任务，**不支持传热词/上下文**（试过
+hotwords / context / vocabulary / 文本提示，全部无效或被拒），
+所以程序内置了一张确定性纠正表：
+
+```
+売ると → ウルト      スポイク → スパイク    ロテート → ローテート
+エコ   → エコー      オペレタ → オペレーター  プランク → フランク
+```
+
+本地识别也走同一套纠正。实测 5 条日语句从 4/5 提升到 **5/5** 语义正确。
+
+##### 想强制用本地
+
+```jsonc
+"asr": { "backend": "local" }
+```
+
+`backend` 三档：`auto`（默认，日服走云端）、`local`（始终本地）、
+`cloud`（始终云端，英服也会用）。
+
+云端失败时会自动降级到本地（`asr.cloud_fallback`，默认开），
+日志里会有提示。
+
+实测：
+
+```
+掩护我        → カバーして！
+我开大了      → ウルト使う。
+一波冲B       → Bをラッシュ！
+他残血        → 残りHP少ない。
+转点          → ローテート中。
+我要去拆包，掩护我 → ボム解除に行くから、カバーして！   (LLM)
+```
+
+切换服务器时**音色会自动跟着换**（英→`en-US-GuyNeural`，日→`ja-JP-KeitaNeural`），下拉框也只剩该语言的音色，不会选错。
+
+日语音色只有 2 个：`ja-JP-KeitaNeural`（男）、`ja-JP-NanamiNeural`（女）—— 这是微软 TTS 日语的完整清单。
+
+**我说的话固定中文**（`lang_me = "zh"`），不受服务器选择影响。
+
+| 模型 | 下载大小 | 显存占用 | 单句识别（GPU） | 单句识别（CPU） | 英文准确率 | 定位 |
+|---|---|---|---|---|---|---|
+| `tiny` | 75 MB | ~150 MB | 约 0.06s | ~0.5s | ~65% | 极限轻量，能听个大概 |
+| `base` | 140 MB | ~250 MB | 约 0.12s | ~1.1s | ~78% | 轻量，偶尔错词 |
+| **`small`（默认）** | **480 MB** | **~650 MB** | **0.25s（实测）** | 4.6s | ~87% | **平衡点，推荐** |
+| `medium` | 1.5 GB | ~1.5 GB | 约 0.6s | ~14s | ~92% | 准，但吃显存、延迟高 |
+
+> 「单句识别」指 3 秒左右的语音片段。`small` 的 GPU/CPU 数字是实测值，其余按模型规模推算。
+
+**怎么选：**
+
+| 遇到什么 | 改成 |
+|---|---|
+| 保持默认 | `small` |
+| 字幕延迟明显（超过 2 秒） | `base` |
+| 识别经常错字、影响理解 | `medium` |
+| 游戏掉帧（显存不够） | `base` 或 `tiny` |
+| 勾了「识别用 CPU」 | 必须 `tiny` 或 `base`（CPU 跑 `small` 比说话还慢） |
+
+`tiny`/`base`/`small`/`medium` 都是多语言版。Whisper 还有英语专用版（`tiny.en`/`base.en`/`small.en`），同样大小但英文更准、快 10~20% —— 如果只用来听英文队友，换成 `.en` 版更划算，把 `config.json` 的 `asr.model` 改成 `small.en` 即可。
 
 ### 4.2 翻译模型（可选 key，不配也能用）
 
@@ -704,42 +899,18 @@ TTS 音色：[Emma | 美 | 女 | 开朗清晰 ▾]
 
 ```jsonc
 {
-  "asr": {
-    "backend": "cloud", "model": "small", "device": "auto",
-    "lang_teammates": "auto", "lang_me": "zh",
-    "cloud_provider": "", "cloud_base_url": "", "cloud_model": "",
-    "cloud_api_key": "", "cloud_fallback": false
-  },
-  "models": {
-    "profiles": [],
-    "asr": { "profile": "", "model": "qwen3-asr-flash", "enabled": true },
-    "llm": { "profile": "", "model": "qwen-plus", "enabled": true }
-  },
-  "audio": {
-    "game_output_device": "", "mic_device": "", "tts_output_device": "",
-    "vad": { "silence_ms": 420, "max_utterance_ms": 8000 }
-  },
-  "translate": {
-    "backend": "auto", "proxy": "",
-    "llm": { "base_url": "", "model": "", "api_key": "" }
-  },
-  "ocr": {
-    "region": [0, 0, 0, 0], "interval_ms": 2500,
-    "idle_backoff_max": 8.0, "onnx_threads": 2, "min_confidence": 0.50
-  },
-  "tts": {
-    "engine": "edge", "voice": "en-US-GuyNeural",
-    "rate": "+10%", "game_ptt_enabled": true, "game_ptt_key": "v"
-  },
-  "remote": { "enabled": false, "port": 8765, "token": "", "auto_token": true },
-  "overlay": {
-    "font_size": 19, "backdrop": false, "outline": true,
-    "ttl_seconds": 30, "click_through": true, "show_original": true
-  }
+  "asr":     { "model": "small", "device": "auto", "lang_teammates": "en", "lang_me": "zh" },
+  "audio":   { "game_output_device": "...", "mic_device": "...", "tts_output_device": "CABLE Input..." ,
+               "vad": { "silence_ms": 420, "max_utterance_ms": 12000 } },
+  "translate": { "backend": "auto", "proxy": "", "llm": { "base_url": "", "model": "", "api_key": "" } },
+  "ocr":     { "region": [x1,y1,x2,y2], "interval_ms": 2500, "onnx_threads": 2,
+               "idle_backoff_max": 4.0, "min_confidence": 0.5 },
+  "tts":     { "voice": "en-US-GuyNeural", "rate": "+10%", "game_ptt_enabled": true, "game_ptt_key": "v" },
+  "remote":  { "enabled": false, "port": 8765, "token": "" },
+  "overlay": { "font_size": 19, "backdrop": false, "outline": true,
+               "ttl_seconds": 30, "click_through": true, "show_original": true }
 }
 ```
-
-以上仅列出常用默认项，完整默认值与迁移逻辑以 `valotalk/config.py` 为准。
 
 ### 6.1 聊天 OCR 速度档（`ocr.onnx_threads`）
 
@@ -850,11 +1021,11 @@ $py = "python"
 
 ## 9. 软件内更新
 
-启动后会在后台自动检查新版本（具体时机由更新模块控制）。有新版会弹窗：
+启动 4 秒后自动查一次新版本（后台线程，不打扰使用）。有新版会弹窗：
 
 ```
 🎉 发现新版本
-当前版本  →  新版本
+v2.1.2  →  v2.1.3
 
 更新内容
 ┌──────────────────────────────────┐
@@ -866,7 +1037,7 @@ $py = "python"
 
 - **下次再说**：记住这个版本，下次启动不再弹（出现更新的版本才会再提示）
 - **立即更新**：显示进度条 → 下载 → 覆盖 → 变成「立即重启」，点一下自动重开
-- **手动检查**：通过面板的版本检查入口检查更新（入口位置以当前界面为准）
+- **手动检查**：点标题栏的版本号 `v2.1.2` 也能查
 
 更新**只覆盖** `valotalk/`、`run.bat`、`README.md`、`CHANGELOG.md`，
 不动 `config.json`、`models/`、`cache/`、`logs/`。覆盖前会自动备份到
@@ -909,33 +1080,28 @@ $py = "python"
 
 ## 11. 结构
 
-以下是主要目录与模块；实际文件以仓库当前分支为准。
-
 ```
-ValoTalk/
-├─ README.md                 用户文档
-├─ CHANGELOG.md              版本变更记录（更新弹窗读取）
-├─ .release_notes.md         发布说明素材 / 历史记录
-├─ requirements.txt          Python 依赖
-├─ config.example.json       配置示例（不含个人密钥）
-├─ run.bat                   启动（自动 UAC 提权）
-├─ setup.ps1                 安装依赖与模型
-├─ dist/                     发布包
-├─ tools/                    环境检查、诊断与测试脚本
-└─ valotalk/
-   ├─ app.py                 主程序、界面与任务编排
-   ├─ capture.py             WASAPI 音频采集、VAD 与播放
-   ├─ asr.py                 本地 faster-whisper 识别
-   ├─ asr_cloud.py           云端 ASR 适配
-   ├─ translate.py           文本翻译、术语表、缓存与降级
-   ├─ tts.py                 Edge TTS / SAPI 语音合成
-   ├─ ocr.py                 游戏聊天 OCR
-   ├─ overlay.py             悬浮字幕窗口
-   ├─ remote.py              手机局域网遥控服务
-   ├─ profiles.py            ASR / LLM 配置管理
-   ├─ config.py              默认配置与配置读写
-   ├─ updater.py             软件内更新逻辑
-   ├─ update_ui.py           更新提示界面
-   ├─ winapi.py              Windows 热键、按键注入与窗口接口
-   └─ __init__.py             版本信息与旧版本模块自愈
+valotalk/
+├─ run.bat                启动（自动 UAC 提权）
+├─ setup.ps1              一键装依赖 + 下模型
+├─ config.json            配置（首次启动生成，含 API key，不入库）
+├─ CHANGELOG.md           更新日志（更新弹窗读它显示说明）
+├─ dist/                  发布包（更新功能从这里下 zip）
+├─ models/                whisper 权重
+├─ valotalk/
+│  ├─ app.py              编排 + 主面板
+│  ├─ capture.py          WASAPI 回环/麦克风采集 + VAD 断句 + 按设备播放
+│  ├─ asr.py              faster-whisper 封装（懒加载、幻觉过滤）
+│  ├─ translate.py        多通道翻译 + 术语表 + 喊话直出
+│  ├─ tts.py              edge-tts / SAPI → VB-Cable
+│  ├─ ocr.py              截图 OCR + 新增行 diff
+│  ├─ overlay.py          屏幕下方悬浮字幕
+│  ├─ remote.py           手机遥控（局域网 HTTP，绕开游戏输入独占）
+│  ├─ updater.py          软件内自动更新（jsdelivr CDN）
+│  ├─ update_ui.py        更新提示弹窗
+│  ├─ ui_theme.py         iOS 风格圆角控件
+│  └─ winapi.py           全局热键轮询、按键注入、点击穿透、防火墙
+└─ tools/
+   ├─ probe_env.py        环境自检
+   └─ selftest.py         离线冒烟测试
 ```
