@@ -361,18 +361,17 @@ netsh advfirewall firewall add rule name="ValoTalk Remote" dir=in action=allow p
 
 界面上有两处都叫「模型」，用途完全不同，先分清：
 
-| | 开始按钮旁边的「模型」 | 翻译后端里的 `model` 输入框 |
+| | 语音识别配置 | 翻译配置 |
 |---|---|---|
-| 是什么 | **本地语音识别**（Whisper） | **云端翻译**（qwen-plus / deepseek-chat 等） |
-| 干什么 | 把队友的英文语音转成文字 | 把文字翻译成中文 |
-| 跑在哪 | **你自己的电脑** | 阿里 / DeepSeek 的服务器 |
-| **需要 key 吗** | **完全不需要** | **需要**（可选，不填也能用） |
-| 花钱吗 | 免费 | 按 token 计费，约每万句几毛钱 |
-| 体积 | 75 MB ～ 1.5 GB（首次下载，缓存在 `models/`） | 0，就是一次网络请求 |
+| 用途 | 把队友语音转成文字 | 把识别文本翻译成目标语言 |
+| 后端 | 本地 faster-whisper 或云端 ASR | LLM、Bing、Google 等 |
+| 运行位置 | 本机或所选服务商 | 本机网络请求到所选服务商 |
+| API key | 本地识别不需要；云端识别通常需要 | LLM 通常需要；公共机翻后端通常不需要 |
+| 成本 | 本地主要消耗 CPU/GPU；云端按服务商计费 | 取决于所选翻译后端 |
 
-**一句话：语音识别 0 个 key，纯本地离线跑；翻译可以配 LLM，不配也能用免费的 Bing。**
+**注意：当前 `config.py` 默认 `asr.backend` 为 `cloud`，并非默认纯本地识别。** 可在面板或配置中切换后端；云端 ASR 的服务商、模型和凭据可复用模型配置，也可单独覆盖。
 
-### 4.1 语音识别模型（Whisper，不需要任何 key）
+### 4.1 语音识别后端（本地 / 云端）
 
 **队友语音的语种由「游戏服务器」决定**，面板音频设备区有个下拉框：
 
@@ -401,19 +400,19 @@ Bサイトにスパイク設置          → B点下包
 味方がエコー中                 → 队友经济局
 ```
 
-#### 日服模式：识别和翻译都走大模型
+#### 日服模式与语言设置
 
-选「日服（日语）」后，整条链路都跟着变，**而且切到大模型**：
+服务器/语种选择会影响识别语言、翻译目标语言和 TTS 音色。实际使用的 ASR 后端仍受 `asr.backend` 与模型配置控制；不要把「日服」等同于「默认云端」：
 
-| | 港/美服 | 日服 |
-|---|---|---|
-| 语音识别 | **本地** faster-whisper | **云端** `qwen3-asr-flash` |
-| 翻译 | LLM 优先，失败降级机翻 | **只走 LLM**，不降级 |
-| 我说的中文翻成 | 英语 | 日语 |
-| TTS 音色 | 47 个英文音色 | 2 个日语音色 |
-| 常用喊话直出 | 89 条英文 | 58 条日语 |
+| 配置项 | 当前默认 / 行为 |
+|---|---|
+| `asr.backend` | `cloud`，云端 ASR；可切换 `local` |
+| `asr.cloud_provider` | 留空时根据服务地址判断；也可指定 `dashscope`、`openai` 等 |
+| `asr.cloud_model` / `cloud_base_url` / `cloud_api_key` | 留空时按配置说明复用模型配置或服务商默认值 |
+| `translate.backend` | `auto`，由翻译模块选择可用后端 |
+| `tts.engine` | `edge`；可切换 `sapi` |
 
-切到日服后，服务器那一行右边会显示 **`☁ 大模型识别 + LLM 翻译`**，日志里也会写明。
+具体服务能力、语言支持和费用以你配置的服务商为准。
 
 ##### 为什么日服要换大模型
 
@@ -899,18 +898,42 @@ TTS 音色：[Emma | 美 | 女 | 开朗清晰 ▾]
 
 ```jsonc
 {
-  "asr":     { "model": "small", "device": "auto", "lang_teammates": "en", "lang_me": "zh" },
-  "audio":   { "game_output_device": "...", "mic_device": "...", "tts_output_device": "CABLE Input..." ,
-               "vad": { "silence_ms": 420, "max_utterance_ms": 12000 } },
-  "translate": { "backend": "auto", "proxy": "", "llm": { "base_url": "", "model": "", "api_key": "" } },
-  "ocr":     { "region": [x1,y1,x2,y2], "interval_ms": 2500, "onnx_threads": 2,
-               "idle_backoff_max": 4.0, "min_confidence": 0.5 },
-  "tts":     { "voice": "en-US-GuyNeural", "rate": "+10%", "game_ptt_enabled": true, "game_ptt_key": "v" },
-  "remote":  { "enabled": false, "port": 8765, "token": "" },
-  "overlay": { "font_size": 19, "backdrop": false, "outline": true,
-               "ttl_seconds": 30, "click_through": true, "show_original": true }
+  "asr": {
+    "backend": "cloud", "model": "small", "device": "auto",
+    "lang_teammates": "auto", "lang_me": "zh",
+    "cloud_provider": "", "cloud_base_url": "", "cloud_model": "",
+    "cloud_api_key": "", "cloud_fallback": false
+  },
+  "models": {
+    "profiles": [],
+    "asr": { "profile": "", "model": "qwen3-asr-flash", "enabled": true },
+    "llm": { "profile": "", "model": "qwen-plus", "enabled": true }
+  },
+  "audio": {
+    "game_output_device": "", "mic_device": "", "tts_output_device": "",
+    "vad": { "silence_ms": 420, "max_utterance_ms": 8000 }
+  },
+  "translate": {
+    "backend": "auto", "proxy": "",
+    "llm": { "base_url": "", "model": "", "api_key": "" }
+  },
+  "ocr": {
+    "region": [0, 0, 0, 0], "interval_ms": 2500,
+    "idle_backoff_max": 8.0, "onnx_threads": 2, "min_confidence": 0.50
+  },
+  "tts": {
+    "engine": "edge", "voice": "en-US-GuyNeural",
+    "rate": "+10%", "game_ptt_enabled": true, "game_ptt_key": "v"
+  },
+  "remote": { "enabled": false, "port": 8765, "token": "", "auto_token": true },
+  "overlay": {
+    "font_size": 19, "backdrop": false, "outline": true,
+    "ttl_seconds": 30, "click_through": true, "show_original": true
+  }
 }
 ```
+
+以上仅列出常用默认项，完整默认值与迁移逻辑以 `valotalk/config.py` 为准。
 
 ### 6.1 聊天 OCR 速度档（`ocr.onnx_threads`）
 
@@ -1080,28 +1103,33 @@ $py = "python"
 
 ## 11. 结构
 
+以下是主要目录与模块；实际文件以仓库当前分支为准。
+
 ```
-valotalk/
-├─ run.bat                启动（自动 UAC 提权）
-├─ setup.ps1              一键装依赖 + 下模型
-├─ config.json            配置（首次启动生成，含 API key，不入库）
-├─ CHANGELOG.md           更新日志（更新弹窗读它显示说明）
-├─ dist/                  发布包（更新功能从这里下 zip）
-├─ models/                whisper 权重
-├─ valotalk/
-│  ├─ app.py              编排 + 主面板
-│  ├─ capture.py          WASAPI 回环/麦克风采集 + VAD 断句 + 按设备播放
-│  ├─ asr.py              faster-whisper 封装（懒加载、幻觉过滤）
-│  ├─ translate.py        多通道翻译 + 术语表 + 喊话直出
-│  ├─ tts.py              edge-tts / SAPI → VB-Cable
-│  ├─ ocr.py              截图 OCR + 新增行 diff
-│  ├─ overlay.py          屏幕下方悬浮字幕
-│  ├─ remote.py           手机遥控（局域网 HTTP，绕开游戏输入独占）
-│  ├─ updater.py          软件内自动更新（jsdelivr CDN）
-│  ├─ update_ui.py        更新提示弹窗
-│  ├─ ui_theme.py         iOS 风格圆角控件
-│  └─ winapi.py           全局热键轮询、按键注入、点击穿透、防火墙
-└─ tools/
-   ├─ probe_env.py        环境自检
-   └─ selftest.py         离线冒烟测试
+ValoTalk/
+├─ README.md                 用户文档
+├─ CHANGELOG.md              版本变更记录（更新弹窗读取）
+├─ .release_notes.md         发布说明素材 / 历史记录
+├─ requirements.txt          Python 依赖
+├─ config.example.json       配置示例（不含个人密钥）
+├─ run.bat                   启动（自动 UAC 提权）
+├─ setup.ps1                 安装依赖与模型
+├─ dist/                     发布包
+├─ tools/                    环境检查、诊断与测试脚本
+└─ valotalk/
+   ├─ app.py                 主程序、界面与任务编排
+   ├─ capture.py             WASAPI 音频采集、VAD 与播放
+   ├─ asr.py                 本地 faster-whisper 识别
+   ├─ asr_cloud.py           云端 ASR 适配
+   ├─ translate.py           文本翻译、术语表、缓存与降级
+   ├─ tts.py                 Edge TTS / SAPI 语音合成
+   ├─ ocr.py                 游戏聊天 OCR
+   ├─ overlay.py             悬浮字幕窗口
+   ├─ remote.py              手机局域网遥控服务
+   ├─ profiles.py            ASR / LLM 配置管理
+   ├─ config.py              默认配置与配置读写
+   ├─ updater.py             软件内更新逻辑
+   ├─ update_ui.py           更新提示界面
+   ├─ winapi.py              Windows 热键、按键注入与窗口接口
+   └─ __init__.py             版本信息与旧版本模块自愈
 ```
