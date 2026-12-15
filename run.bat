@@ -33,7 +33,7 @@ if not defined PY if exist "C:\Python311\python.exe" set "PY=C:\Python311\python
 
 if not defined PY (
     echo.
-    echo [ERROR] Python 3.10+ not found.
+    echo [ERROR] Python 3.14 not found.
     echo Install it from https://www.python.org/downloads/ and tick "Add to PATH".
     echo.
     pause
