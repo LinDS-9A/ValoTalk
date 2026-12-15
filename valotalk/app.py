@@ -1751,10 +1751,10 @@ class App:
                          f"{envcheck.describe_python()} 受支持")
                 return
             self.log(f"[环境] 缺 {len(missing)} 个依赖：{'、'.join(missing)}")
-            self.log("       删掉 .venv 目录 → 双击 setup.ps1 重装（会自动挑 Python 3.14）")
+            self.log("       删掉 .venv 目录 → 双击 setup.ps1 重装（会自动挑 3.10~3.14 的 Python）")
             st = envcheck.python_state()
             if st != "ok":
-                self.log(f"       注意：当前 Python {envcheck.describe_python()} 不受支持，先换 Python 3.14")
+                self.log(f"       注意：当前 Python {envcheck.describe_python()} 不受支持，先换 3.13")
         threading.Thread(target=work, daemon=True).start()
 
     def _device_row(self, parent, label: str, key: str):
@@ -3351,6 +3351,38 @@ class App:
             w2.bind("<B1-Motion>", _drag_move, add="+")
 
         self._mini_bar = top
+        # ★ 定时检查前台状态：游戏在前台时控制条设为点击穿透，
+        #   避免玩家误触到控制条导致鼠标弹出、游戏卡顿。
+        self._mini_bar_hwnd = winapi.top_level_hwnd(top)
+        self._mini_clickthrough = True          # 默认穿透
+        winapi.set_click_through(self._mini_bar_hwnd, True)
+        self._mini_bar_check()
+
+    def _mini_bar_check(self) -> None:
+        """每 500ms 检查一次：游戏在前台时控制条设为点击穿透。
+
+        鼠标不碰到控制条就完全不拦截点击，玩家可以正常操作游戏。
+        需要点控制条时，把鼠标移到控制条上方（此时游戏不是全屏聚焦状态）。
+        """
+        top = getattr(self, "_mini_bar", None)
+        if not top:
+            return
+        hwnd = getattr(self, "_mini_bar_hwnd", 0)
+        try:
+            # 判断游戏是否在前台：ValoTalk 自己不在前台 = 游戏在前台
+            app_hwnd = winapi.top_level_hwnd(self.root)
+            game_active = not winapi.is_foreground(app_hwnd)
+            want_through = game_active   # 游戏在前台 → 穿透
+            if want_through != getattr(self, "_mini_clickthrough", False):
+                self._mini_clickthrough = want_through
+                winapi.set_click_through(hwnd, want_through)
+        except Exception:
+            pass
+        # 继续定时检查
+        try:
+            self.root.after(500, self._mini_bar_check)
+        except Exception:
+            pass
 
     def _hide_mini_bar(self) -> None:
         """隐藏小控制条，还原主窗口。"""
