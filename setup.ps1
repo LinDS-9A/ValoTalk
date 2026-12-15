@@ -12,8 +12,9 @@ Set-Location $here
 Write-Host "`n=== ValoTalk 安装 ===`n" -ForegroundColor Cyan
 
 # ---------- 1. 找 Python ----------
-# 当前仅支持 Python 3.14；3.10–3.13 虽可能安装部分依赖，但实际运行不兼容。
-$MIN_MINOR = 14
+# ⚠️ 只认 3.10 ~ 3.14。3.15 能装 ctranslate2（有 cp315 轮子），但 onnxruntime
+#    目前只出到 cp314 —— 装到最后一步会整个失败，报的还是看不懂的
+#    "No matching distribution found for onnxruntime"。与其让人踩，不如这里就挑对。
 $MAX_MINOR = 14
 $candidates = @("python", "py", "D:\python\python.exe", "C:\Python314\python.exe",
                 "C:\Python313\python.exe", "C:\Python312\python.exe", "C:\Python311\python.exe",
@@ -27,22 +28,22 @@ foreach ($c in $candidates) {
         $seen += "$c -> $v"
         $parts = $v.Trim().Split(".")
         $maj = [int]$parts[0]; $min = [int]$parts[1]
-        if ($maj -eq 3 -and $min -ge $MIN_MINOR -and $min -le $MAX_MINOR) {
+        if ($maj -eq 3 -and $min -ge 10 -and $min -le $MAX_MINOR) {
             $PY = $c
             Write-Host "找到 Python $v  ->  $c" -ForegroundColor Green
             break
         }
-        Write-Host "跳过 Python $v（$c）：需要 Python 3.14" -ForegroundColor DarkGray
+        Write-Host "跳过 Python $v（$c）：需要 3.10 ~ 3.$MAX_MINOR" -ForegroundColor DarkGray
     } catch { }
 }
 if (-not $PY) {
-    Write-Host "`n没找到可用的 Python（需要 Python 3.14）。" -ForegroundColor Red
+    Write-Host "`n没找到可用的 Python（需要 3.10 ~ 3.$MAX_MINOR）。" -ForegroundColor Red
     if ($seen.Count) {
         Write-Host "本机装的是：" -ForegroundColor DarkYellow
         $seen | ForEach-Object { Write-Host "  $_" -ForegroundColor DarkYellow }
         Write-Host "`n3.15 目前缺 onnxruntime 的轮子，装了会失败。" -ForegroundColor DarkYellow
     }
-    Write-Host "去 https://www.python.org/downloads/release/python-3140/ 安装 Python 3.14，记得勾 Add Python to PATH。"
+    Write-Host "去 https://www.python.org/downloads/ 装个 3.13，记得勾 Add Python to PATH。"
     Read-Host "按回车退出"
     exit 1
 }
@@ -61,15 +62,7 @@ if (-not (Test-Path $VPY)) {
     }
     Write-Host "  venv: $VPY"
 } else {
-    $existingVersion = & $VPY -c "import sys;print('%d.%d'%sys.version_info[:2])" 2>$null
-    if ($existingVersion -ne "3.14") {
-        Write-Host "已有 .venv 使用 Python $existingVersion，删除并重建为 3.14。" -ForegroundColor Yellow
-        Remove-Item -Recurse -Force $VENV
-        & $PY -m venv $VENV
-        if (-not (Test-Path $VPY)) { throw "创建 Python 3.14 虚拟环境失败" }
-    } else {
-        Write-Host "`n[0/4] 已有 .venv，复用：$VPY" -ForegroundColor DarkGray
-    }
+    Write-Host "`n[0/4] 已有 .venv，复用：$VPY" -ForegroundColor DarkGray
 }
 $PY = $VPY
 
@@ -88,10 +81,10 @@ Write-Host "`n[1/4] 安装 Python 依赖（阿里云镜像，约 1.5GB）…" -F
 & $PY -m pip install -r requirements.txt
 if ($LASTEXITCODE -ne 0) {
     Write-Host "`n依赖安装失败。常见原因：" -ForegroundColor Red
-    Write-Host "  · Python 版本不对（需要 Python 3.14；其他版本不受支持）" -ForegroundColor DarkYellow
+    Write-Host "  · Python 版本不对（需要 3.10 ~ 3.$MAX_MINOR，3.15 缺 onnxruntime 轮子）" -ForegroundColor DarkYellow
     Write-Host "  · 网络问题：删掉 .venv 重跑本脚本" -ForegroundColor DarkYellow
-    Write-Host "  · OCR 依赖已切换到新版 rapidocr；" -ForegroundColor DarkYellow
-    Write-Host "    请确认使用 Python 3.14" -ForegroundColor DarkYellow
+    Write-Host "  · 想在 3.13 上用旧 OCR 包 rapidocr-onnxruntime —— 它 pin 了 <3.13，装不上，" -ForegroundColor DarkYellow
+    Write-Host "    requirements.txt 里已经按版本分流成新版 rapidocr，代码两种都认" -ForegroundColor DarkYellow
     Read-Host "按回车退出"
     exit 1
 }
