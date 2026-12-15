@@ -679,6 +679,35 @@ def is_foreground(hwnd: int) -> bool:
         return False  # 检测失败时不停 OCR
 
 
+WS_EX_TRANSPARENT = 0x00000020
+WS_EX_LAYERED = 0x00080000
+
+
+def set_click_through(hwnd: int, enabled: bool) -> bool:
+    """设置窗口点击穿透（鼠标点击直接穿过到下层窗口）。
+
+    用 WS_EX_TRANSPARENT | WS_EX_LAYERED 实现：
+    游戏在前台时控制条设为穿透，避免玩家误触到控制条导致鼠标弹出、卡顿。
+    """
+    try:
+        GWL_EXSTYLE = -20
+        user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+        user32.GetWindowLongW.restype = ctypes.c_long
+        user32.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int,
+                                           ctypes.c_long]
+        user32.SetWindowLongW.restype = ctypes.c_long
+        cur = user32.GetWindowLongW(wintypes.HWND(hwnd), GWL_EXSTYLE)
+        if enabled:
+            new_val = cur | WS_EX_TRANSPARENT | WS_EX_LAYERED
+        else:
+            new_val = cur & ~(WS_EX_TRANSPARENT | WS_EX_LAYERED)
+        if new_val != cur:
+            user32.SetWindowLongW(wintypes.HWND(hwnd), GWL_EXSTYLE, new_val)
+        return True
+    except Exception:
+        return False
+
+
 def quick_move(hwnd: int, x: int, y: int) -> None:
     """用 SetWindowPos 快速移动窗口（比 Tk 的 geometry() 快很多）。
 
