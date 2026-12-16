@@ -7,6 +7,33 @@ import threading
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+def _find_config_root() -> Path:
+    """找配置目录：优先 exe 所在目录，兼容旧 Python 版的 config.json。
+
+    PyInstaller 打包后 __file__ 在 _internal/valotalk/ 下，
+    ROOT 会指到 _internal/ —— 但用户的 config.json 在 exe 旁边。
+    所以要向上多找几层，找到有 config.json 的目录。
+    """
+    here = Path(__file__).resolve().parent.parent  # valotalk/ 的上一级
+
+    # 1) 当前目录（开发环境 / 旧 Python 版）
+    if (here / "config.json").exists():
+        return here
+
+    # 2) exe 所在目录（PyInstaller _internal/valotalk/config.py → _internal/ → exe 旁）
+    exe_dir = here.parent.parent   # _internal/valotalk/ → _internal/ → ValoTalk/
+    if (exe_dir / "config.json").exists():
+        return exe_dir
+
+    # 3) exe 旁边没有 config → 在 exe 目录新建（新用户）
+    if exe_dir.name == "ValoTalk" or (exe_dir / "ValoTalk.exe").exists():
+        return exe_dir
+
+    # 4) 兜底：当前目录
+    return here
+
+
+ROOT = _find_config_root()
 CONFIG_PATH = ROOT / "config.json"
 MODELS_DIR = ROOT / "models"
 CACHE_DIR = ROOT / "cache"

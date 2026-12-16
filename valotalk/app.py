@@ -239,8 +239,12 @@ class App:
         # ★ 默认「简约」（纯色渲染，省 CPU）。
         #   用户手动切到「毛玻璃」后配置里记住了，下次打开还是毛玻璃。
         ui.set_mode(str(self._get("ui.render_mode", "lite") or "lite"))
-        self._build_ui()
-        self._bind_hotkeys()
+
+        # ★ 先创建窗口 + 显示加载提示（秒开），UI 在 idle 时再建
+        self.root = tk.Tk()
+        self._show_loading()
+        self.root.after_idle(self._build_ui_and_finish)
+
         # 注意：这几个必须在 _build_ui() 之后初始化 —— _build_ui 末尾会把
         # _frameless 设成 True（去掉标题栏成功时）。放到前面会被覆盖回 False。
 
@@ -258,19 +262,12 @@ class App:
         self.updater = updater.Updater(self._get, log=self.log)
         self._update_dialog = None
 
-        self.root.after(40, self._pump_ui)
-        self.root.after(150, self._start_remote)
-        # 等游戏进程可查再判权限（游戏没开时 keyinject_blocked 返回 False）
-        self.root.after(1800, self._check_permission)
-        self.root.after(300, self._autostart)
-        self.root.after(4000, self._check_update_async)
-        self.root.protocol("WM_DELETE_WINDOW", self.shutdown)
+        # （after 调用已挪到 _build_ui_and_finish）
         # 无标题栏状态由 _build_ui 末尾设置（strip_caption 成功才置 True），
         # 这里不能写死 False，否则会把那边的结果覆盖掉。
 
     # ============================================================ UI
     def _build_ui(self) -> None:
-        self.root = tk.Tk()
         self.root.title(f"ValoTalk v{__version__} · 无畏契约实时翻译")
         # 无标题栏相关状态：必须在方法开头就建好，后面各处会读
         self._frameless = False        # 末尾 strip_caption 成功才置 True
@@ -392,7 +389,6 @@ class App:
         self._win_btns = []
         for name, tip, cmd in (
             ("close", "关闭", self._on_close_click),
-            ("max", "最大化", self._toggle_maximize),
             ("min", "最小化", self._minimize),
         ):
             b = ui.WinButton(head, name, command=cmd, bg=ui.HEAD_BG)
@@ -455,8 +451,7 @@ class App:
             self._is_dragging = False
 
         def _head_dblclick(_e):
-            if getattr(self, "_frameless", False):
-                self._toggle_maximize()
+            pass  # 程序不需要全屏，双击标题栏不做事
 
         for w in (head,):
             w.bind("<Button-1>", _drag_start)
@@ -484,6 +479,28 @@ class App:
         self.root.after(200, lambda: _bind_drag(list(head.winfo_children())))
 
                 # ---------------- 主体：左半功能页 + 右半日志 ----------------
+        # ---- 公告栏：小喇叭 + 滚动文本 ----
+        ann_frame = tk.Frame(outer, bg=ui.HEAD_BG, height=26)
+        ann_frame.pack(fill="x", padx=14, pady=(0, 4))
+        ann_frame.pack_propagate(False)
+        # 小喇叭图标（文字模拟）
+        tk.Label(ann_frame, text="📢", bg=ui.HEAD_BG, fg=ui.TEXT,
+                 font=(ui.FONT, 10)).pack(side="left", padx=(4, 4),
+                                           pady=3)
+        # 滚动公告文本
+        self._ann_canvas = tk.Canvas(ann_frame, height=22,
+                                     highlightthickness=0, bd=0,
+                                     bg=ui.HEAD_BG)
+        self._ann_canvas.pack(side="left", fill="x", expand=True)
+        self._ann_text = self._load_announce()
+        self._ann_pos = 0
+        self._ann_id = None
+        if self._ann_text:
+            self._start_announce_scroll()
+        else:
+            self._ann_canvas.destroy()
+            ann_frame.destroy()
+
         body = ui.GradientPane(outer, glass=True)
         body.pack(fill="both", expand=True, padx=16, pady=0)
 
@@ -1607,17 +1624,18 @@ class App:
         tk.Label(sp_txt, text="微信扫码 · 点图片可放大", bg=ui.CARD,
                  fg=ui.TEXT3, font=(ui.FONT, 8), anchor="w").pack(fill="x")
 
-        # ---- 感谢名单（从远程 JSON 加载，改文件就生效，不用发版）----
-        self._thanks_frame = tk.Frame(b3, bg=ui.CARD)
-        self._thanks_frame.pack(fill="x", pady=(10, 2))
+        # ---- 感谢名单（放在文字右侧，紧凑排列）----
+        self._thanks_frame = tk.Frame(sp_row, bg=ui.CARD)
+        self._thanks_frame.pack(side="left", fill="both", expand=True,
+                                padx=(12, 0))
         self._thanks_title = tk.Label(
             self._thanks_frame, text="感谢名单", bg=ui.CARD, fg=ui.TEXT2,
             font=(ui.FONT, 9, "bold"), anchor="w")
-        self._thanks_title.pack(fill="x")
+        self._thanks_title.pack(anchor="w")
         self._thanks_body = tk.Label(
             self._thanks_frame, text="加载中…", bg=ui.CARD, fg=ui.TEXT3,
             font=(ui.FONT, ui.FS_SMALL), anchor="w", justify="left")
-        self._thanks_body.pack(fill="x", pady=(2, 0))
+        self._thanks_body.pack(anchor="w", pady=(2, 0))
         # 后台加载（不卡界面）
         threading.Thread(target=self._load_thanks, daemon=True).start()
 
@@ -2870,59 +2888,14 @@ class App:
                 "people": people}
 
     def _load_thanks(self) -> None:
-        """从远程加载感谢名单（CSV 或 JSON）。失败时读本地，再失败就隐藏。
+        """读本地 thanks.csv（exe 旁边的文件），不走网络。
 
-        优先 CSV（表格好编辑）：name,note 两列。
-        你在 GitHub 网页上改 thanks.csv 就行，不用发版。
+        用户用 WPS/Excel/记事本编辑 thanks.csv 就行，改完立即生效。
+        格式：name,note 两列（第一行表头可选）。
+
+        没有 CDN 缓存问题、没有网络超时问题。
         """
-        data = None
-        # 1) 尝试远程 CSV → JSON
-        #    ⚠️ 必须用 raw.githubusercontent.com 优先：
-        #    jsdelivr 的 @main 有 CDN 缓存（最长 12 小时不更新），
-        #    用户在 GitHub 上加了感谢名单，jsdelivr 还在发旧的，
-        #    表现就是「我加了人但程序里看不到」。
-        #    raw 是实时的，改完文件立刻生效。
-        _THANKS_SOURCES = (
-            ("https://raw.githubusercontent.com/LinDS-9A/ValoTalk/main/"
-             "valotalk/assets/{}", "{}"),
-            ("https://cdn.jsdelivr.net/gh/LinDS-9A/ValoTalk@main/"
-             "valotalk/assets/{}", "{}"),
-        )
-        for fname, fmt in (("thanks.csv", "csv"), ("thanks.json", "json")):
-            for url_pat, _ in _THANKS_SOURCES:
-                url = url_pat.format(fname)
-                try:
-                    import urllib.request
-                    req = urllib.request.Request(url, headers={"User-Agent": "ValoTalk"})
-                    raw = urllib.request.urlopen(req, timeout=8).read()
-                    text = raw.decode("utf-8-sig").strip()
-                    if fmt == "csv" and "," in text:
-                        data = self._parse_thanks_csv(text)
-                    elif fmt == "json":
-                        data = json.loads(text)
-                    if data:
-                        break
-                except Exception:
-                    continue
-            if data:
-                break
-        # 2) 读本地
-        if data is None:
-            base = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                "assets")
-            for fname, fmt in (("thanks.csv", "csv"), ("thanks.json", "json")):
-                try:
-                    with open(os.path.join(base, fname), encoding="utf-8-sig") as f:
-                        text = f.read().strip()
-                    if fmt == "csv" and "," in text:
-                        data = self._parse_thanks_csv(text)
-                    elif fmt == "json":
-                        data = json.loads(text)
-                    if data:
-                        break
-                except Exception:
-                    continue
-
+        data = self._read_local_thanks()
         if not data:
             self._ui_call(self, "_hide_thanks")
             return
@@ -2948,11 +2921,79 @@ class App:
                 pass
         self._uiq.put(apply)
 
+    @staticmethod
+    def _read_local_thanks() -> dict | None:
+        """读本地 thanks.csv / thanks.json（exe 打包的那份）。"""
+        import os
+        base = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "assets")
+        for fname, fmt in (("thanks.csv", "csv"), ("thanks.json", "json")):
+            try:
+                with open(os.path.join(base, fname),
+                          encoding="utf-8-sig") as f:
+                    text = f.read().strip()
+                if fmt == "csv" and "," in text:
+                    return App._parse_thanks_csv(text)
+                elif fmt == "json":
+                    import json as _json
+                    return _json.loads(text)
+            except Exception:
+                continue
+        return None
+
     def _hide_thanks(self) -> None:
         try:
             self._thanks_frame.pack_forget()
         except Exception:
             pass
+
+    def _load_announce(self) -> str:
+        """读本地公告文件（announce.txt）。"""
+        try:
+            path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                "assets", "announce.txt")
+            with open(path, encoding="utf-8-sig") as f:
+                return f.read().strip()
+        except Exception:
+            return ""
+
+    def _start_announce_scroll(self) -> None:
+        """公告文字从右向左滚动。文字能显示完就不滚，居中显示。"""
+        cv = self._ann_canvas
+        if not cv:
+            return
+        cv.delete("ann")
+        # 取消旧定时器（如果有的话）
+        if self._ann_id:
+            try:
+                cv.after_cancel(self._ann_id)
+            except Exception:
+                pass
+            self._ann_id = None
+        text = self._ann_text
+        avail = max(60, cv.winfo_width() - 8)
+        # 先量文本宽度
+        tmp = cv.create_text(-9999, -9999, text=text,
+                             font=(ui.FONT, 9))
+        bbox = cv.bbox(tmp)
+        cv.delete(tmp)
+        text_w = (bbox[2] - bbox[0]) if bbox else 0
+
+        if text_w <= avail:
+            # 文字能显示完 → 居中静止，不滚动
+            cv.create_text(avail // 2, 11, anchor="center", text=text,
+                           fill=ui.TEXT2, font=(ui.FONT, 9), tags="ann")
+            return
+
+        # 文字太长 → 滚动
+        x = self._ann_pos
+        cv.create_text(x, 11, anchor="w", text=text, fill=ui.TEXT2,
+                       font=(ui.FONT, 9), tags="ann")
+        self._ann_pos -= 1
+        bbox = cv.bbox("ann")
+        if bbox and bbox[2] < 0:
+            self._ann_pos = cv.winfo_width()
+        self._ann_id = cv.after(50, self._start_announce_scroll)
 
     def _review_subtitles(self) -> None:
         """热键回看最近几条字幕（队友刚说的没看清时用）。"""
@@ -3214,6 +3255,8 @@ class App:
         浪费资源。现在默认停止，界面上点「开始」才跑。
         """
         self._ui_state("● 已停止（点「开始」运行）", "#f87171")
+        # ★ 首次启动自动检测：VB-CABLE + 设备配置
+        self.root.after(1500, self._first_run_check)
 
     def start(self) -> None:
         if self._running:
@@ -3357,6 +3400,86 @@ class App:
         self._mini_clickthrough = True          # 默认穿透
         winapi.set_click_through(self._mini_bar_hwnd, True)
         self._mini_bar_check()
+
+    def _show_loading(self) -> None:
+        """快速显示一个空窗口 + 加载提示（用户立即看到窗口）。"""
+        self.root.title(f"ValoTalk v{__version__}")
+        self.root.geometry("1024x768")
+        self.root.minsize(880, 660)
+        try:
+            self.root.configure(bg="#F0F0F5")
+        except Exception:
+            pass
+        self._loading_lbl = tk.Label(
+            self.root, text="ValoTalk 加载中…", bg="#F0F0F5",
+            fg="#8E8E99", font=("Microsoft YaHei UI", 16))
+        self._loading_lbl.place(relx=0.5, rely=0.45, anchor="center")
+        self.root.update_idletasks()
+
+    def _build_ui_and_finish(self) -> None:
+        """加载完 UI 后移除加载提示，显示正式界面。"""
+        try:
+            self._loading_lbl.destroy()
+        except Exception:
+            pass
+        self._build_ui()
+        self._bind_hotkeys()
+
+        self.overlay = Overlay(self.root, self._get, self._set)
+        if not self._get("overlay.click_through", True):
+            self.overlay.bind_drag()
+        self.overlay.on_moved = lambda _x, _y: self._refresh_pos_label()
+        self._refresh_pos_label()
+        self._refresh_asr_mode_label()
+
+        self.updater = updater.Updater(self._get, log=self.log)
+        self._update_dialog = None
+
+        self.root.after(40, self._pump_ui)
+        self.root.after(150, self._start_remote)
+        self.root.after(1800, self._check_permission)
+        self.root.after(300, self._autostart)
+        self.root.after(4000, self._check_update_async)
+        self.root.protocol("WM_DELETE_WINDOW", self.shutdown)
+
+    def _first_run_check(self) -> None:
+        """首次启动自动检测：VB-CABLE + 自动配置设备。"""
+        try:
+            outs = capture.list_outputs()
+            virt = capture.list_virtual_outputs()
+        except Exception:
+            return
+
+        # 1) 检测 VB-CABLE
+        has_cable = any("cable" in (o.get("name") or "").lower()
+                        for o in outs)
+        if not has_cable:
+            self._warn_no_vbcable()
+            return
+
+        # 2) 有 VB-CABLE → 自动配置设备（如果没配过）
+        need_config = not self._get("audio.game_output_device", "")
+        if need_config:
+            self.log("[首次启动] 检测到 VB-CABLE，自动配置设备…")
+            self._device_selfcheck()
+        else:
+            self.log("[首次启动] VB-CABLE 已安装 ✅")
+
+    def _warn_no_vbcable(self) -> None:
+        """没装 VB-CABLE → 弹窗引导安装。"""
+        self.log("[首次启动] ⚠ 未检测到 VB-CABLE，TTS 语音无法送进游戏麦克风")
+        try:
+            from .update_ui import NoticeDialog
+            NoticeDialog(
+                self.root, "需要安装 VB-CABLE（免费）",
+                "ValoTalk 需要 VB-CABLE 虚拟声卡，\n"
+                "把翻译好的语音送进游戏麦克风（队友才能听到）。\n\n"
+                "下载地址：https://vb-audio.com/Cable/\n"
+                "点 Download → 解压 → 右键 VBCABLE_Setup_x64.exe → 以管理员身份运行\n\n"
+                "装完重启 ValoTalk，点「设备检测」即可。",
+                kind="warn")
+        except Exception:
+            self.log("[提示] 请到 https://vb-audio.com/Cable/ 下载安装 VB-CABLE")
 
     def _mini_bar_check(self) -> None:
         """每 500ms 检查一次：游戏在前台时控制条设为点击穿透。
