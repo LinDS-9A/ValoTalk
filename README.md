@@ -138,4 +138,12 @@ MIT License
 
 如果这个工具有帮到你，可以请我喝杯奶茶 🧋
 
+<div align="center">
+
+<img src="valotalk/assets/sponsor.png" width="220" alt="赞助码" />
+
+*微信扫码 · 谢谢老板打赏*
+
+</div>
+
 感谢名单见程序内「关于」页。
