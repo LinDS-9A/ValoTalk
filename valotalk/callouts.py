@@ -127,6 +127,27 @@ def looks_english(text: str) -> bool:
     return bool(_WORD_RE.search(text))
 
 
+_SPLIT_SEP = re.compile(r"[，,；;、]")
+
+
+def split_calls(text: str, max_parts: int = 3) -> str:
+    """把一条里的多个报点拆成多行。
+
+    只有「每段都很短」才拆 —— 真报点就是短句。长句原样返回，
+    免得把正常句子切碎。
+    """
+    if not text or "\n" in text:
+        return text
+    if len(text) > 24:                 # 长句是正常句子，不拆
+        return text
+    parts = [p.strip() for p in _SPLIT_SEP.split(text) if p.strip()]
+    if not (2 <= len(parts) <= max_parts):
+        return text
+    if max(len(p) for p in parts) > 16:
+        return text
+    return "\n".join(parts[:max_parts])
+
+
 def fix(text: str) -> tuple[str, list[tuple[str, str]]]:
     """把 ASR 文本里的音近错词纠回报点用语。
 

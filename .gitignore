@@ -35,3 +35,6 @@ desktop.ini
 # ---- 发布用临时文件 ----
 .release_notes.md
 dist/
+dist*/
+build/
+build*/

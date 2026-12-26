@@ -21,21 +21,33 @@ def check_deps() -> None:
     mods = [
         ("numpy", "numpy"),
         ("soundcard", "soundcard"),
+        ("sounddevice", "sounddevice"),
         ("mss", "mss"),
         ("requests", "requests"),
         ("miniaudio", "miniaudio（mp3 解码）"),
         ("edge_tts", "edge-tts（联网 TTS）"),
         ("faster_whisper", "faster-whisper（语音识别）"),
         ("cv2", "opencv（OCR 前置）"),
-        ("rapidocr_onnxruntime", "rapidocr（聊天 OCR）"),
+        # rapidocr 新旧包名：≤1.2 为 rapidocr_onnxruntime，≥3.0 为 rapidocr
+        (("rapidocr_onnxruntime", "rapidocr"), "rapidocr（聊天 OCR）"),
         ("onnxruntime", "onnxruntime"),
+        ("qrcode", "qrcode（手机遥控二维码）"),
     ]
     for mod, label in mods:
-        try:
-            __import__(mod)
+        names = mod if isinstance(mod, tuple) else (mod,)
+        last = None
+        ok = False
+        for name in names:
+            try:
+                __import__(name)
+                ok = True
+                break
+            except Exception as exc:
+                last = exc
+        if ok:
             print(f"  [OK]   {label}")
-        except Exception as exc:
-            print(f"  [MISS] {label}  ->  {exc.__class__.__name__}: {exc}")
+        else:
+            print(f"  [MISS] {label}  ->  {last.__class__.__name__}: {last}")
 
 
 def check_devices() -> None:

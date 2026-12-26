@@ -1,0 +1,128 @@
+{
+  "asr": {
+    "model": "small",
+    "device": "auto",
+    "compute_type": "auto",
+    "lang_teammates": "ja",
+    "lang_me": "zh",
+    "beam_size": 1,
+    "cpu_threads": 2,
+    "warmup": true,
+    "download_root": "E:\\rea-work\\valotalk\\models",
+    "backend": "cloud",
+    "cloud_provider": "",
+    "cloud_base_url": "",
+    "cloud_model": "qwen3-asr-flash",
+    "cloud_api_key": "",
+    "cloud_timeout": 30,
+    "cloud_fallback": true
+  },
+  "audio": {
+    "game_output_device": "扬声器 (MCHOSE V9 PRO)",
+    "mic_device": "Mic (MCHOSE V9 PRO)",
+    "tts_output_device": "变声器输出 (VB-Audio Virtual Cable)",
+    "capture_samplerate": 48000,
+    "block_ms": 30,
+    "vad": {
+      "noise_floor": 0.004,
+      "start_ratio": 3.0,
+      "start_rms": 0.01,
+      "silence_ms": 420,
+      "min_speech_ms": 250,
+      "max_utterance_ms": 8000,
+      "preroll_ms": 240,
+      "silero_window_s": 8.0,
+      "adaptive_gap": true,
+      "gap_min_ms": 200,
+      "gap_max_ms": 420,
+      "noise_quiet_rms": 0.005,
+      "noise_loud_rms": 0.055,
+      "noise_smooth": 0.15,
+      "gap_max_step_ms": 60,
+      "check_fast_ms": 120
+    }
+  },
+  "translate": {
+    "backend": "auto",
+    "google_endpoint": "https://translate.googleapis.com/translate_a/single",
+    "proxy": "",
+    "google_timeout": 3,
+    "mymemory_timeout": 6,
+    "llm": {
+      "base_url": "https://maas.qianwenaiapi.com/compatible-mode/v1",
+      "api_key": "",
+      "model": "qwen-plus",
+      "timeout": 12,
+      "prompt_cache": true
+    },
+    "glossary": true,
+    "cache_size": 4000,
+    "timeout": 8
+  },
+  "ocr": {
+    "engine": "auto",
+    "region": [
+      8,
+      1219,
+      574,
+      1431
+    ],
+    "interval_ms": 2000,
+    "idle_backoff_max": 4.0,
+    "onnx_threads": 2,
+    "min_confidence": 0.5,
+    "max_lines": 10,
+    "translate": true
+  },
+  "tts": {
+    "engine": "edge",
+    "voice": "ja-JP-KeitaNeural",
+    "rate": "+8%",
+    "pitch": "+5Hz",
+    "volume": "+0%",
+    "game_ptt_enabled": true,
+    "game_ptt_key": "v",
+    "ptt_hold_after_ms": 400,
+    "max_chars": 220
+  },
+  "hotkeys": {
+    "ptt": "mouse5",
+    "toggle_click_through": "f7",
+    "clear_overlay": "f4",
+    "toggle_mute_outgoing": "f5"
+  },
+  "remote": {
+    "enabled": false,
+    "port": 8765,
+    "token": "1KT3-0b1GefH",
+    "auto_token": true,
+    "start_with_app": true
+  },
+  "overlay": {
+    "font_family": "Microsoft YaHei UI",
+    "font_size": 18,
+    "backdrop": false,
+    "outline": true,
+    "outline_layers": 4,
+    "topmost_interval_s": 3.0,
+    "x": 720,
+    "y": 1060,
+    "width": 1120,
+    "height": 300,
+    "max_lines": 6,
+    "ttl_seconds": 30,
+    "show_original": true,
+    "click_through": true,
+    "show_me": true,
+    "show_teammates": true,
+    "show_chat": true
+  },
+  "ui": {
+    "panel_on_top": true
+  },
+  "update": {
+    "enabled": true,
+    "check_on_start": true,
+    "skipped_version": ""
+  }
+}

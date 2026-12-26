@@ -1,6 +1,7 @@
 """更新提示弹窗（iOS 风格，和主界面一致）。"""
 from __future__ import annotations
 
+import sys
 import threading
 import tkinter as tk
 from tkinter import ttk
@@ -20,7 +21,8 @@ class NoticeDialog:
     """
 
     def __init__(self, master: tk.Tk, title: str, message: str,
-                 kind: str = "info"):
+                 kind: str = "info",
+                 secondary: tuple[str, Callable[[], None]] | None = None):
         self.top = tk.Toplevel(master)
         self.top.title(title)
         self.top.configure(bg=ui.BG)
@@ -54,6 +56,19 @@ class NoticeDialog:
         ui.RoundButton(row, "确定", command=self.top.destroy,
                        width=88, height=32, fill=ui.BLUE, bold=True,
                        bg=ui.BG).pack(side="right")
+        if secondary:
+            sec_text, sec_cmd = secondary
+
+            def _on_sec():
+                self.top.destroy()
+                try:
+                    sec_cmd()
+                except Exception:
+                    pass
+
+            ui.RoundButton(row, sec_text, command=_on_sec,
+                           width=150, height=32, fill=ui.CARD2,
+                           bg=ui.BG).pack(side="right", padx=(0, 8))
 
         self.top.bind("<Return>", lambda _e: self.top.destroy())
         self.top.bind("<Escape>", lambda _e: self.top.destroy())
@@ -248,11 +263,22 @@ class UpdateDialog:
         self.updater.cancel()
         self._set_hint("正在取消 …", ui.TEXT3)
 
+    @staticmethod
+    def _is_frozen() -> bool:
+        """是否在 PyInstaller exe 里运行。"""
+        return getattr(sys, "frozen", False) or hasattr(sys, "_MEIPASS")
+
     def _worker(self) -> None:
         """只改字段，绝不碰 tkinter。"""
         def progress(done: int, total: int) -> None:
             self._pct = int(done * 100 / max(total, 1))
             self._prog_label = f"{done}/{total}"
+
+        # ★ exe 版不能用源码替换更新（exe 本身不会被替换），
+        #   改为引导用户下载新 exe。
+        if self._is_frozen():
+            self._state = "done"
+            return
 
         try:
             staging = self.updater.download(self.info, progress=progress)
@@ -318,18 +344,38 @@ class UpdateDialog:
         try:
             self.prog.set_value(100)
             self.prog_lbl.configure(text="完成")
-            self._set_hint("更新完成，重启后生效", ui.GREEN)
-            self.btn_now.set_text("立即重启")
-            self.btn_now.set_command(self._restart)
-            self.btn_later.set_enabled(True)
-            self.txt.configure(state="normal")
-            self.txt.delete("1.0", "end")
-            self.txt.insert("1.0",
-                            f"已更新到 v{self.info.version}，备份保存在 cache/update/backup/。\n\n"
-                            "点「立即重启」关闭并重新打开 ValoTalk。")
-            self.txt.configure(state="disabled")
+            if self._is_frozen():
+                # exe 版：不能自动更新 exe，引导用户下载
+                self._set_hint(f"发现新版本 v{self.info.version}", ui.BLUE)
+                self.btn_now.set_text("去下载")
+                self.btn_now.set_command(self._open_download)
+                self.btn_later.set_enabled(True)
+                self.txt.configure(state="normal")
+                self.txt.delete("1.0", "end")
+                self.txt.insert("1.0",
+                                f"新版本 v{self.info.version} 已发布！\n\n"
+                                "exe 版请到 GitHub 下载新的安装包覆盖。\n\n"
+                                "下载地址：\n"
+                                "github.com/LinDS-9A/ValoTalk/releases\n\n"
+                                "下载后解压，把 config.json 复制进去即可。")
+                self.txt.configure(state="disabled")
+            else:
+                self._set_hint("更新完成，重启后生效", ui.GREEN)
+                self.btn_now.set_text("立即重启")
+                self.btn_now.set_command(self._restart)
+                self.btn_later.set_enabled(True)
+                self.txt.configure(state="normal")
+                self.txt.delete("1.0", "end")
+                self.txt.insert("1.0",
+                                f"已更新到 v{self.info.version}，备份保存在 cache/update/backup/。\n\n"
+                                "点「立即重启」关闭并重新打开 ValoTalk。")
+                self.txt.configure(state="disabled")
         except Exception:
             pass
+
+    def _open_download(self) -> None:
+        import webbrowser
+        webbrowser.open("https://github.com/LinDS-9A/ValoTalk/releases")
 
     def _restart(self) -> None:
         self.top.destroy()

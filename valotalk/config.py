@@ -14,14 +14,14 @@ def _find_config_root() -> Path:
     ROOT 会指到 _internal/ —— 但用户的 config.json 在 exe 旁边。
     所以要向上多找几层，找到有 config.json 的目录。
     """
-    here = Path(__file__).resolve().parent.parent  # valotalk/ 的上一级
+    here = Path(__file__).resolve().parent.parent  # _internal/valotalk/ → _internal/
 
     # 1) 当前目录（开发环境 / 旧 Python 版）
     if (here / "config.json").exists():
         return here
 
-    # 2) exe 所在目录（PyInstaller _internal/valotalk/config.py → _internal/ → exe 旁）
-    exe_dir = here.parent.parent   # _internal/valotalk/ → _internal/ → ValoTalk/
+    # 2) exe 所在目录（_internal/ → ValoTalk/，config.json 在 exe 旁边）
+    exe_dir = here.parent   # _internal/ → ValoTalk/
     if (exe_dir / "config.json").exists():
         return exe_dir
 
@@ -83,6 +83,8 @@ DEFAULTS: dict = {
         "tts_output_device": "",       # 播放给游戏（VB-Audio Cable Input）
         "capture_samplerate": 48000,
         "block_ms": 30,
+        "game_process": "",              # 游戏进程名（如 VALORANT-Win64-Shipping），
+                                         # 留空不过滤；填了就只在游戏有声音时处理识别
         "vad": {
             "noise_floor": 0.004,
             "start_ratio": 3.0,        # 触发阈值 = 噪声底 * ratio
@@ -148,11 +150,10 @@ DEFAULTS: dict = {
         "skip_game_audio": True,         # 让 LLM 判断「这是游戏配音」时输出 [SKIP]
                                          # 不翻译。误杀队友的话关掉它
     },
-    "audio": {
-        "game_process": "",              # 游戏进程名（如 VALORANT-Win64-Shipping），
-                                         # 留空不过滤；填了就只在游戏有声音时处理识别
-    },
     "tts": {
+        "enabled": True,               # 中译英语音（TTS 送进游戏麦克风）。
+                                         # 关掉后只保留中文→英文译文与剪贴板，
+                                         # 界面上隐藏 TTS 输出/音色/语音热键等配置。
         "engine": "edge",              # edge / sapi
         "voice": "en-US-GuyNeural",
         "rate": "+10%",
@@ -199,6 +200,7 @@ DEFAULTS: dict = {
     },
     "ui": {
         "panel_on_top": True,
+        "close_action": "quit",          # 顶栏 ✕：quit=退出程序，hide=隐藏到托盘
     },
     "update": {
         "enabled": True,               # 软件内自动更新

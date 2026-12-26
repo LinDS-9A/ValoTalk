@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ValoTalk · 无畏契约实时语音/聊天翻译工具</title>
+<meta name="description" content="ValoTalk 是面向无畏契约国际服的实时翻译工具：队友语音上屏中文字幕，我说中文译成英文/日文语音，游戏聊天自动翻译成中文。免费开源，可本地离线识别。">
+<meta name="theme-color" content="#ECECF1">
+<link rel="icon" href="assets/icon.png" type="image/png">
+<style>
+:root{
+  --bg:#ECECF1; --bg2:#E7EEF8; --ink:#1D1D1F; --ink2:#5C5C66; --ink3:#8E8E99;
+  --blue:#0A7CFF; --blue-d:#0866D6; --blue-soft:#E3F0FF;
+  --card:#FFFFFF; --line:rgba(20,30,40,.09); --radius:18px;
+  --shadow:0 18px 40px -22px rgba(20,40,80,.28);
+  --glass:linear-gradient(180deg,rgba(255,255,255,.62),rgba(255,255,255,.34));
+  --wrap:1080px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  color:var(--ink); background:var(--bg); line-height:1.7; -webkit-font-smoothing:antialiased; overflow-x:hidden;
+}
+body::before{
+  content:""; position:fixed; inset:0; z-index:0; pointer-events:none;
+  background:
+    radial-gradient(900px 520px at 12% -10%, rgba(10,124,255,.14), transparent 60%),
+    radial-gradient(800px 500px at 100% 12%, rgba(10,124,255,.10), transparent 55%),
+    linear-gradient(180deg,var(--bg),var(--bg2));
+}
+a{color:inherit;text-decoration:none}
+img{max-width:100%}
+.wrap{width:min(100% - 2.5rem,var(--wrap)); margin-inline:auto; position:relative; z-index:2}
+
+/* ---------- 导航 ---------- */
+.nav{position:sticky; top:calc(env(safe-area-inset-top,0px) + 12px); z-index:50; margin:12px 16px 0;
+  border:1px solid rgba(255,255,255,.9); border-radius:20px; background:var(--glass);
+  backdrop-filter:blur(22px) saturate(170%); -webkit-backdrop-filter:blur(22px) saturate(170%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.6), var(--shadow);}
+.nav-inner{display:flex; align-items:center; justify-content:space-between; height:58px; padding:0 16px}
+.brand{display:flex; align-items:center; gap:9px; font-weight:700; font-size:17px; letter-spacing:.01em}
+.brand .logo{width:30px;height:30px;border-radius:9px;display:block}
+.brand .name{display:inline-flex;align-items:baseline}
+.brand em{color:var(--blue);font-style:normal}
+.links{display:flex; gap:24px; font-size:14.5px; color:var(--ink2)}
+.links a{position:relative; padding:4px 0}
+.links a::after{content:"";position:absolute;left:0;bottom:0;width:0;height:1.5px;background:var(--blue);transition:width .25s}
+.links a:hover{color:var(--ink)}
+.links a:hover::after{width:100%}
+.menu-btn{display:none;width:40px;height:40px;border:1px solid rgba(217,222,226,.6);border-radius:12px;background:rgba(255,255,255,.35);cursor:pointer;position:relative}
+.menu-btn span{position:absolute;left:11px;right:11px;height:2px;background:var(--ink);border-radius:2px;transition:.2s}
+.menu-btn span:nth-child(1){top:15px}.menu-btn span:nth-child(2){bottom:15px}
+
+/* ---------- 通用 ---------- */
+section{padding:64px 0}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--blue);background:var(--blue-soft);border:1px solid rgba(10,124,255,.16);padding:5px 12px;border-radius:999px}
+h2{font-size:28px;letter-spacing:-.01em; margin:16px 0 10px}
+.sub{color:var(--ink2); max-width:620px}
+.btn{display:inline-flex;align-items:center;gap:8px;border:0;cursor:pointer;border-radius:13px;padding:12px 20px;font-size:15px;font-weight:600;transition:.18s}
+.btn.primary{background:var(--blue);color:#fff;box-shadow:0 12px 24px -12px rgba(10,124,255,.6)}
+.btn.primary:hover{background:var(--blue-d)}
+.btn.ghost{background:rgba(255,255,255,.55);color:var(--ink);border:1px solid var(--line)}
+.btn.ghost:hover{background:#fff}
+.btn svg{width:17px;height:17px}
+
+/* ---------- Hero ---------- */
+.hero{padding:72px 0 40px; text-align:center}
+.hero h1{font-size:clamp(32px,5.4vw,46px);line-height:1.18;letter-spacing:-.02em;margin:20px 0 16px}
+.hero h1 em{font-style:normal;color:var(--blue)}
+.hero .lede{color:var(--ink2);font-size:17px;max-width:640px;margin:0 auto 28px}
+.hero .cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.chips{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:26px}
+.chip{font-size:13px;color:var(--ink2);background:rgba(255,255,255,.5);border:1px solid var(--line);padding:6px 13px;border-radius:999px}
+
+/* ---------- 功能卡 ---------- */
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}
+.card .ic{width:42px;height:42px;border-radius:12px;background:var(--blue-soft);color:var(--blue);display:grid;place-items:center;margin-bottom:14px}
+.card .ic svg{width:22px;height:22px}
+.card h3{font-size:16.5px;margin-bottom:6px}
+.card p{color:var(--ink2);font-size:14.5px}
+
+/* ---------- 步骤 ---------- */
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:28px}
+.step{background:var(--glass);border:1px solid rgba(255,255,255,.9);border-radius:var(--radius);padding:20px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.step .num{width:28px;height:28px;border-radius:9px;background:var(--blue);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px;margin-bottom:12px}
+.step h3{font-size:15px;margin-bottom:6px}
+.step p{color:var(--ink2);font-size:14px}
+
+/* ---------- FAQ ---------- */
+.faq{display:grid;gap:12px;margin-top:28px}
+details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:4px 18px}
+summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 0;font-weight:600;font-size:15px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";font-size:20px;color:var(--blue);font-weight:600}
+details[open] summary::after{content:"–"}
+details p{color:var(--ink2);font-size:14.5px;padding:0 0 16px}
+
+/* ---------- 联系 ---------- */
+.contact-row{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+.contact-row a{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 18px;font-size:14.5px;color:var(--ink2);display:inline-flex;gap:8px;align-items:center}
+.contact-row a:hover{color:var(--ink);border-color:var(--blue)}
+.qr-row{display:flex;gap:16px;flex-wrap:wrap;margin-top:26px}
+.qr-card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow);text-align:center;width:180px}
+.qr-card img{width:140px;height:140px;object-fit:contain;border-radius:12px}
+.qr-card .cap{margin-top:10px;font-size:13.5px;color:var(--ink2)}
+
+footer{padding:34px 0 44px;color:var(--ink3);font-size:13px;text-align:center}
+footer .fl{display:flex;gap:16px;justify-content:center;margin-bottom:10px}
+
+@media (max-width:900px){
+  .grid{grid-template-columns:repeat(2,1fr)}
+  .steps{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:640px){
+  .grid,.steps{grid-template-columns:1fr}
+  .links{position:absolute;top:64px;left:0;right:0;flex-direction:column;gap:4px;background:rgba(255,255,255,.96);border:1px solid var(--line);border-radius:16px;padding:10px;display:none}
+  .links.open{display:flex}
+  .menu-btn{display:block}
+  section{padding:46px 0}
+  .qr-row{gap:12px}
+  .qr-card{width:calc(50% - 6px);padding:14px}
+  .qr-card img{width:100%;height:auto}
+}
+</style>
+</head>
+<body>
+<header class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="#top"><img class="logo" src="assets/logo.png" alt="ValoTalk"><span class="name">Valo<em>Talk</em></span></a>
+    <nav class="links" id="navLinks">
+      <a href="#features">功能</a>
+      <a href="#how">上手</a>
+      <a href="#faq">常见问题</a>
+      <a href="#contact">联系</a>
+    </nav>
+    <button class="menu-btn" id="menuBtn" aria-label="打开菜单" aria-expanded="false"><span></span><span></span></button>
+  </div>
+</header>
+
+<main id="top">
+  <!-- Hero -->
+  <section class="hero wrap">
+    <span class="eyebrow">无畏契约 · 国际服实时翻译</span>
+    <h1>开黑听得懂，<em>说得出。</em></h1>
+    <p class="lede">队友语音实时上屏中文字幕；你说中文，自动译成英文/日文语音送进游戏麦克风；游戏聊天框英文自动翻成中文。免费开源，可本地离线识别。</p>
+    <div class="cta">
+      <a class="btn primary" href="/downloads/ValoTalk-v3.5.5-exe.zip" download>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        下载正式版 v3.5.5
+      </a>
+      <a class="btn ghost" href="/downloads/ValoTalk-v4.0.0-beta-exe.zip" download>
+        Beta 测试版 v4.0.0
+      </a>
+      <a class="btn ghost" href="https://github.com/LinDS-9A/ValoTalk" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5A11.5 11.5 0 0 0 .5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55v-2.17c-3.2.7-3.87-1.36-3.87-1.36-.53-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.95.1-.74.4-1.25.72-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.14v3.17c0 .3.21.66.8.55A11.5 11.5 0 0 0 23.5 12 11.5 11.5 0 0 0 12 .5z"/></svg>
+        查看源码
+      </a>
+    </div>
+    <div class="chips">
+      <span class="chip">🆓 免费开源 · MIT</span>
+      <span class="chip">🎮 港 / 美 / 日服</span>
+      <span class="chip">🔒 本地识别不上传音频</span>
+      <span class="chip">🎙️ 多音色 TTS</span>
+    </div>
+  </section>
+
+  <!-- 功能 -->
+  <section id="features" class="wrap">
+    <span class="eyebrow">核心功能</span>
+    <h2>一条链路，把语言隔开的墙拆掉</h2>
+    <p class="sub">队友语音、我的发言、游戏聊天，三路翻译各走各的，互不干扰。</p>
+    <div class="grid">
+      <div class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/></svg></div>
+        <h3>队友语音 → 中文字幕</h3>
+        <p>识别队友说话，实时把内容送上屏幕字幕，不用再竖起耳朵硬听。</p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 5 7 7-7 7"/><path d="M12 19h8"/></svg></div>
+        <h3>我说中文 → 英文/日文语音</h3>
+        <p>按住说话键，翻译成目标语言后用 TTS 送进游戏麦克风；也可以只翻译并复制到剪贴板粘贴。</p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z"/></svg></div>
+        <h3>游戏聊天自动翻译</h3>
+        <p>聊天框里的英文消息自动识别并翻译成中文，看完再打字回。</p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></div>
+        <h3>字幕穿透</h3>
+        <p>字幕支持鼠标穿透，悬浮在屏幕上不挡游戏操作，位置和字号都可调。</p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/></svg></div>
+        <h3>本地 / 云端识别可选</h3>
+        <p>本地 faster-whisper 离线可用、不上传任何音频；想省 CPU 也可以切到云端识别。</p>
+      </div>
+      <div class="card">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></div>
+        <h3>多种 TTS 音色</h3>
+        <p>男声、女声、激情、冷静等多种音色可选，翻译发音更贴近队伍沟通场景。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 上手 -->
+  <section id="how" class="wrap">
+    <span class="eyebrow">四步上手</span>
+    <h2>装好就能开黑</h2>
+    <p class="sub">除程序本身，需要一个免费的虚拟声卡 VB-CABLE，把翻译好的语音送进游戏麦克风。</p>
+    <div class="steps">
+      <div class="step">
+        <div class="num">1</div>
+        <h3>下载解压</h3>
+        <p>在本站下载对应版本的 exe 压缩包，解压到任意文件夹即可。</p>
+      </div>
+      <div class="step">
+        <div class="num">2</div>
+        <h3>安装虚拟声卡</h3>
+        <p>下载 VB-CABLE，右键管理员运行安装，完成后重启电脑。</p>
+      </div>
+      <div class="step">
+        <div class="num">3</div>
+        <h3>启动并配置</h3>
+        <p>双击程序，按向导选好输出、麦克风和 TTS 输出，等待模型下载完成。</p>
+      </div>
+      <div class="step">
+        <div class="num">4</div>
+        <h3>游戏内设置</h3>
+        <p>VALORANT 语音聊天输入装置选择 CABLE Output，即可开始。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section id="faq" class="wrap">
+    <span class="eyebrow">常见问题</span>
+    <h2>用之前可能想问的</h2>
+    <div class="faq">
+      <details>
+        <summary>双击 exe 没反应 / 闪退？</summary>
+        <p>右键 → 以管理员身份运行。程序需要管理员权限来模拟按键和抓取语音，普通权限下可能启动失败。</p>
+      </details>
+      <details>
+        <summary>队友听不到我说的英文？</summary>
+        <p>检查 VALORANT 设置 → 声音 → 语音聊天，输入装置是否选成了 CABLE Output (VB-Audio Virtual Cable)。</p>
+      </details>
+      <details>
+        <summary>字幕显示不全？</summary>
+        <p>调整字幕字号，或在程序里重新框选聊天区域；位置可在字幕设置里贴回下方居中。</p>
+      </details>
+      <details>
+        <summary>模型下载失败 / 卡住？</summary>
+        <p>检查网络连接，重新启动程序会自动续传；本地识别模型约 200MB，首次下载需要一点时间。</p>
+      </details>
+      <details>
+        <summary>怎么更新到新版本？</summary>
+        <p>程序启动时自动检查更新；exe 版下载完成后点「立即重启」由后台交换程序文件并自动重启，config、模型、缓存都会保留。也可以回到本站下载最新包覆盖。</p>
+      </details>
+      <details>
+        <summary>语音会不会被上传？</summary>
+        <p>使用本地识别时不上传任何音频；只有在配置页把语音识别切到云端后，对应音频才会发到你配置的服务。</p>
+      </details>
+    </div>
+  </section>
+
+  <!-- 联系 -->
+  <section id="contact" class="wrap">
+    <span class="eyebrow">联系与反馈</span>
+    <h2>遇到问题，把运行日志发我</h2>
+    <p class="sub">功能建议、Bug 反馈都可以通过下面渠道联系；测试版若不稳定，把程序内「运行日志」的内容一并发来。</p>
+    <div class="contact-row">
+      <a href="https://github.com/LinDS-9A/ValoTalk" target="_blank" rel="noopener">GitHub 仓库</a>
+      <a href="https://github.com/LinDS-9A/ValoTalk/issues" target="_blank" rel="noopener">Issue 反馈</a>
+      <a href="mailto:contact@lin-ds.cn">contact@lin-ds.cn</a>
+      <a href="https://t.me/B_leng" target="_blank" rel="noopener">Telegram @B_leng</a>
+    </div>
+    <div class="qr-row">
+      <figure class="qr-card">
+        <img src="assets/qq_group.png" alt="ValoTalk QQ 交流群二维码" loading="lazy">
+        <figcaption class="cap">扫码加入 QQ 交流群</figcaption>
+      </figure>
+      <figure class="qr-card">
+        <img src="assets/sponsor.png" alt="赞助二维码" loading="lazy">
+        <figcaption class="cap">喜欢的话可以请作者喝杯咖啡</figcaption>
+      </figure>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="fl">
+    <a href="https://github.com/LinDS-9A/ValoTalk" target="_blank" rel="noopener">GitHub</a>
+    <a href="#top">下载</a>
+  </div>
+  © <span id="year">2026</span> ValoTalk · 无畏契约实时翻译工具 · MIT License
+</footer>
+
+<script>
+(function(){
+  var y=document.getElementById('year');
+  if(y) y.textContent=new Date().getFullYear();
+  var btn=document.getElementById('menuBtn'), nav=document.getElementById('navLinks');
+  if(btn&&nav){
+    btn.addEventListener('click',function(){
+      var open=nav.classList.toggle('open');
+      btn.setAttribute('aria-expanded',open?'true':'false');
+    });
+    nav.addEventListener('click',function(e){
+      if(e.target.tagName==='A'){nav.classList.remove('open');btn.setAttribute('aria-expanded','false');}
+    });
+    document.addEventListener('click',function(e){
+      if(!nav.contains(e.target)&&!btn.contains(e.target)){nav.classList.remove('open');btn.setAttribute('aria-expanded','false');}
+    });
+  }
+  var sections=document.querySelectorAll('main section[id]');
+  var links=document.querySelectorAll('.links a');
+  if('IntersectionObserver' in window&&sections.length){
+    var spy=new IntersectionObserver(function(es){
+      es.forEach(function(en){
+        if(en.isIntersecting){
+          links.forEach(function(l){
+            var on=l.getAttribute('href')==='#'+en.target.id;
+            l.style.color=on?'var(--ink)':''; l.style.fontWeight=on?'500':'';
+          });
+        }
+      });
+    },{rootMargin:'-45% 0px -45% 0px'});
+    sections.forEach(function(s){spy.observe(s);});
+  }
+})();
+</script>
+</body>
+</html>

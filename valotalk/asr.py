@@ -187,6 +187,12 @@ class WhisperASR:
 
             root.mkdir(parents=True, exist_ok=True)
             errors: list[str] = []
+            # ★ 首次使用提示：模型不在本地时告诉用户在下载
+            model_dir = root / ("models--Systran--faster-whisper-" + size)
+            if not model_dir.exists():
+                mb = "200" if size == "small" else "100"
+                say(f"首次使用，正在下载 {size} 模型（约 {mb}MB）…")
+                say("  首次下载需要 1~3 分钟，之后就不用再下载了。")
             for dev, ct in plan:
                 say(f"加载模型 {size} / {dev} / {ct} …")
                 try:

@@ -16,19 +16,19 @@ from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageTk
 # 参考的观感：白色半透明玻璃浮在壁纸上，文字用深灰，靠明暗分层不靠描边。
 # tk 控件无法真正透明，圆角外露的都是 BG —— 所以 BG 取壁纸压暗后的近似值，
 # 让露出来的角落不显眼。玻璃层用白色叠加，背景图从下面透出来。
-BG = "#DCDCE2"          # 窗口底色 / 补齐色（壁纸压暗后的近似值）
-BG2 = "#DCDCE2"         # 与 BG 同值：保留变量名兼容
-PANEL = "#C6C6D0"       # 玻璃层叠的颜色（灰调，让白卡片能从背景里浮出来）
+BG = "#ECECF1"          # 窗口底色 / 补齐色（壁纸压暗后的近似值）
+BG2 = "#ECECF1"         # 与 BG 同值：保留变量名兼容
+PANEL = "#F1F1F6"       # 大面板玻璃的浅白纱层（越淡越透，别用深灰压住壁纸）
 # 标题栏区域的等效底色。tk 的 Label/按钮不能透明，只能用固定色近似它下面
-# 那层毛玻璃的观感（壁纸顶部经模糊 + 白 0.42 叠加后约 #F5F5F7）。
+# 那层毛玻璃的观感（壁纸顶部经模糊 + 白叠加后约 #F4F4F8）。
 # 换背景图或改 head 的 layers 权重时要跟着重采，否则头上一块白会跳出来。
-HEAD_BG = "#F6F6F8"
+HEAD_BG = "#F4F4F8"
 CARD = "#FFFFFF"        # 卡片材质：纯白，叠在半透明白玻璃上才浮得出来
 # CARD_TOP / CARD_BOT 只出现在卡片边缘一圈的窄过渡带里，不进内容区。
 # 浅色下明度差要更小，不然边缘像贴了双面胶。
 CARD_TOP = "#FFFFFF"    # 边缘上端（受光）
-CARD_BOT = "#EDEDF1"    # 边缘下端（微暗）
-CARD2 = "#F7F7F9"       # 二级玻璃 / 输入框（比卡片略灰，凹进去）
+CARD_BOT = "#F0F0F4"    # 边缘下端（微暗）
+CARD2 = "#ECECF1"       # 二级玻璃 / 输入框（比卡片略灰，凹进去）
 CARD3 = "#E2E2E8"       # 三级 / hover
 SEP = "#DFDFE5"         # 分隔线
 GLASS_EDGE = "#FFFFFF"  # 边缘亮线（低透明度叠上去）
@@ -98,7 +98,7 @@ FS_SMALL = 9
 FS_TITLE = 15
 
 CARD_RADIUS = 18        # 大圆角，但不至于像药丸
-BTN_RADIUS = 11
+BTN_RADIUS = 13
 PILL_RADIUS = 20
 # 窗口本身的圆角。要真正的大 R 角必须用 SetWindowRgn 裁窗口 ——
 # DWM 的 DWMWCP_ROUND 是固定的系统圆角（约 8px），改不了。
@@ -342,7 +342,7 @@ _bg_scaled: dict[tuple[int, int], Image.Image] = {}
 
 # 背景图压暗系数（0 = 原图，1 = 全黑）
 # 浅色玻璃要透出壁纸，所以几乎不压暗，只稍微降一点饱和/亮度避免抢内容。
-BG_DIM = 0.12
+BG_DIM = 0.06
 _BG_DIM_COLOR = (236, 236, 242)
 
 
@@ -481,14 +481,17 @@ def bg_image(w: int, h: int, rx: int, ry: int,
     return photo
 
 
-# 大面板半透明玻璃的默认叠层（颜色, 不透明度）
-PANEL_LAYERS = ((PANEL, 0.62),)
+# 大面板半透明玻璃的默认叠层（颜色, 不透明度）。权重压得很低，壁纸能透出来；
+# 纯布局用的内层容器不要再叠整层 PANEL，否则一层层叠上去很快变成实心灰板。
+PANEL_LAYERS = ((PANEL, 0.20),)
+# 内层纯布局容器用的极薄纱：只压一点点白保证控件可读，几乎不挡壁纸。
+INNER_LAYERS = ((CARD, 0.08),)
 
 # 透明卡片叠层：在大面板玻璃之上再叠一层很轻的 CARD，卡片比周围玻璃
 # 略「实」一点、边界清楚，但背景图依然透过卡片可见。数值越小越透。
 # 卡片：只叠薄薄一层白，壁纸从下面清晰透出来（超透明玻璃）。
-# 权重太高会变成实心白板，太低文字会和背景细节打架 —— 0.32 是可读性下限。
-CARD_LAYERS = ((CARD, 0.32),)
+# 权重太高会变成实心白板，太低文字会和背景细节打架 —— 0.26 是可读性下限。
+CARD_LAYERS = ((CARD, 0.26),)
 
 _eq_cache: dict[tuple, str] = {}
 
@@ -772,6 +775,166 @@ class GradientPane(tk.Canvas):
         self.tag_lower(self._img_id)
 
 
+class GlassFrame(GradientPane):
+    """真实玻璃容器，用来替换卡片里的普通 ``tk.Frame``。
+
+    普通 Frame 只能刷纯色，叠在真实玻璃上会压出一块更白的平板（白块）。
+    GlassFrame 自己就是一块和 ``body`` 同款的真实模糊玻璃：按相对顶层窗口
+    的位置裁剪背景图再叠极薄内纱，壁纸从这块容器下面透出来；子控件仍按
+    ``pack`` / ``grid`` 覆盖在上面，布局写法不变。
+
+    只用于卡片内、底色跟随卡片的纯布局容器；需要凹进的二级灰底（CARD2）
+    列表行请继续用普通 Frame，不要套这个。
+    """
+
+    def __init__(self, master, **kw):
+        kw.setdefault("glass", True)
+        kw.setdefault("layers", INNER_LAYERS)
+        kw.setdefault("radius", 0)
+        super().__init__(master, **kw)
+
+
+class GlassLabel(tk.Canvas):
+    """真实玻璃文字标签，用来替换卡片里底色跟随卡片的普通 ``tk.Label``。
+
+    和 ``GlassTextLog`` 同一思路：真实模糊玻璃底图与文字画在**同一个
+    Canvas** 上，文字周围透出壁纸，而不是压一块纯色板。布局写法尽量对齐
+    ``tk.Label``，支持 ``text / fg(foreground) / font / anchor / justify /
+    wraplength / width(字符列宽)``，并支持运行时 ``configure(text=...)``。
+
+    注意：带 ``image=`` 的图片标签（二维码）不要套这个，继续用普通 Label。
+    """
+
+    def __init__(self, master, text: str = "", fg: str = TEXT2,
+                 font=None, justify: str = "left", anchor: str = "w",
+                 wraplength: int = 0, width: int = 0,
+                 layers: tuple | None = INNER_LAYERS, **kw):
+        # bg / background 只是兼容旧调用，真玻璃标签不使用纯色底
+        kw.pop("bg", None)
+        kw.pop("background", None)
+        kw.setdefault("highlightthickness", 0)
+        kw.setdefault("bd", 0)
+        super().__init__(master, **kw)
+        self._text = text
+        self._fg = fg
+        self._font = font or (FONT, FS_SMALL)
+        self._justify = justify
+        self._anchor = anchor
+        self._wrap = wraplength
+        self._char_w = width
+        self._layers = layers
+        self._font_obj = tkfont.Font(root=self, font=self._font)
+        self._photo_id = None
+        self._ph = None
+        self._txt_id = None
+        self.bind("<Configure>", self._on_config, add=True)
+        self._layout()
+
+    def _on_config(self, _e=None) -> None:
+        self._relayout()
+        self._paint_glass()
+
+    # ---------------- 尺寸 / 文字
+    def _fixed_width(self) -> int:
+        if self._char_w and self._char_w > 0:
+            # 老版本 Tk 没有 averagecharwidth 度量，用数字 0 的字宽近似列宽
+            return max(1, int(self._font_obj.measure("0") * self._char_w))
+        return 0
+
+    def _wrap_width(self) -> int:
+        if self._wrap and self._wrap > 0:
+            return max(40, int(self._wrap))
+        return self._fixed_width() or int(self._font_obj.measure(self._text))
+
+    def _layout(self) -> None:
+        self.delete("txt")
+        if not self._text:
+            self._txt_id = None
+            super().configure(
+                height=max(1, self._font_obj.metrics("linespace")))
+            return
+        w = self._wrap_width()
+        self._txt_id = self.create_text(
+            0, 0, anchor="nw", text=self._text, width=w,
+            fill=self._fg, font=self._font, justify=self._justify, tags="txt")
+        bb = self.bbox(self._txt_id)
+        th = (bb[3] - bb[1]) if bb else self._font_obj.metrics("linespace")
+        tw = (bb[2] - bb[0]) if bb else w
+        if self._fixed_width():
+            tw = self._fixed_width()
+        super().configure(width=tw, height=th)
+
+    def _relayout(self, _e=None) -> None:
+        # 宽度被 pack 拉伸后，换行标签要按新宽度重排
+        if self._wrap and self._wrap > 0 and self.winfo_width() > 4:
+            self._layout()
+
+    # ---------------- 兼容 Label 的接口
+    def configure(self, cnf=None, **kw):
+        if cnf:
+            if isinstance(cnf, str):
+                cnf = {cnf: True}
+            elif not isinstance(cnf, dict):
+                cnf = {}
+        else:
+            cnf = {}
+        cnf.update(kw)
+        if "foreground" in cnf:
+            cnf["fg"] = cnf.pop("foreground")
+        if "fg" in cnf:
+            self._fg = cnf.pop("fg")
+        if "text" in cnf:
+            self._text = cnf.pop("text")
+        if "wraplength" in cnf:
+            self._wrap = cnf.pop("wraplength")
+        if "anchor" in cnf:
+            self._anchor = cnf.pop("anchor")
+        if "justify" in cnf:
+            self._justify = cnf.pop("justify")
+        if "font" in cnf:
+            self._font = cnf.pop("font")
+            self._font_obj = tkfont.Font(root=self, font=self._font)
+        if "width" in cnf:
+            self._char_w = cnf.pop("width")
+        cnf.pop("bg", None)
+        cnf.pop("background", None)
+        cnf.pop("image", None)
+        super().configure(**cnf)
+        self._layout()
+
+    config = configure
+
+    def cget(self, key: str):
+        if key in ("fg", "foreground"):
+            return self._fg
+        if key == "text":
+            return self._text
+        return super().cget(key)
+
+    # 真玻璃底图：和 GlassFrame 一样按位置裁剪背景
+    def _paint_glass(self) -> None:
+        if self._layers is None:
+            return
+        try:
+            top = self.winfo_toplevel()
+            win_w, win_h = top.winfo_width(), top.winfo_height()
+            rx = self.winfo_rootx() - top.winfo_rootx()
+            ry = self.winfo_rooty() - top.winfo_rooty()
+            w, h = self.winfo_width(), self.winfo_height()
+            if w < 4 or h < 4:
+                return
+            ph = glass_over_bg(w, h, rx, ry, win_w, win_h, 0,
+                               self._layers, keep_outside=False)
+            self._ph = ph
+            if self._photo_id is not None:
+                self.delete(self._photo_id)
+            self._photo_id = self.create_image(0, 0, anchor="nw", image=ph)
+            self.tag_lower(self._photo_id)
+        except Exception:
+            pass
+
+
+
 def glass_color_at(f: float, top: str = CARD_TOP,
                    bottom: str = CARD_BOT) -> str:
     """[已废弃] 旧阶梯着色用的取色函数，新玻璃材质不再逐行取色。
@@ -799,7 +962,10 @@ class RoundCard(tk.Canvas):
         # body 用渲染「含真实背景玻璃」的容器（GradientPane），而非纯色
         # Frame，背景图案才能透过卡片内部显示；它是直角、缩进在圆角内，
         # 不会破坏卡片圆角。
-        self.body = GradientPane(self, glass=True, radius=0, layers=CARD_LAYERS)
+        # body 不再重复叠卡片白层：卡片底图（_redraw 的 photo）已经带了
+        # CARD_LAYERS 玻璃，body 再叠一层等于把白纱翻倍，壁纸被压成白板。
+        # 这里只垫极薄内纱，保证内嵌 Frame/Label 的底色能和卡片对上。
+        self.body = GradientPane(self, glass=True, radius=0, layers=INNER_LAYERS)
         self._win = self.create_window(pad, pad, anchor="nw", window=self.body)
         self._bg_id = None
         self._base_id = None
@@ -855,9 +1021,9 @@ class RoundCard(tk.Canvas):
             return
         self._last_lay = lay
 
-        # 底层：半透明面板背景（直角铺满），卡片圆角外的四角也显示它，
-        # 透出背景图，不会再出现固定深色的「黑方块」。
-        base_ph = glass_over_bg(w, h, rx, ry, win_w, win_h, 0, PANEL_LAYERS)
+        # 底层：只垫极薄内纱（不再叠整层 PANEL 灰纱），否则卡片底下又压
+        # 一层灰白，壁纸角色被洗得更淡；圆角外四角同理。
+        base_ph = glass_over_bg(w, h, rx, ry, win_w, win_h, 0, INNER_LAYERS)
         if self._base_id is not None:
             self.delete(self._base_id)
         self._base_id = self.create_image(0, 0, anchor="nw", image=base_ph)
@@ -871,7 +1037,7 @@ class RoundCard(tk.Canvas):
             photo = glass_over_bg(w, h, rx, ry, win_w, win_h, self.radius,
                                   CARD_LAYERS, edge=0.08, highlight=0.0,
                                   keep_outside=True,
-                                  outside_layers=PANEL_LAYERS,
+                                  outside_layers=INNER_LAYERS,
                                   edge_color="#8A8A96", blur=5.0)
             # 记住这块玻璃的实际色，tint() 要拿它刷内部控件，
             # 这样 Text/Label/Frame 就不会在透明卡片上留白板
@@ -948,18 +1114,22 @@ class RoundCard(tk.Canvas):
                 cw = c.winfo_reqwidth()
             if ch <= 1:
                 ch = c.winfo_reqheight()
+            # 等效色必须和卡片 body 这层玻璃同叠层（INNER）：body 是真实
+            # 模糊玻璃，子控件若按更白的 CARD_LAYERS 刷色，就会在玻璃上
+            # 压出一块更白的平板（白块）。用 INNER 才和背后玻璃对齐。
             return glass_equivalent_color(
-                rx, ry, max(1, cw), max(1, ch), win_w, win_h, CARD_LAYERS)
+                rx, ry, max(1, cw), max(1, ch), win_w, win_h, INNER_LAYERS)
         except Exception:
             return None
 
     def _tint_walk(self, w, depth: int = 0) -> None:
         if depth > 12:
             return
-        # GradientPane（含 body）靠自身 _paint 渲染真实背景，不改 bg；
-        # 其余普通容器/文字/画布/日志框匹配位置等效色；Entry 与 ttk 跳过。
-        # 标记了 _keep_bg 的控件（如分区分隔线）保留固定底色，不被改色。
-        if not isinstance(w, GradientPane) and not getattr(w, "_keep_bg", False):
+        # GradientPane / GlassFrame 靠自身 _paint 渲染真实背景；GlassLabel
+        # 自己也是真玻璃 Canvas，都不改 bg。其余普通容器/文字/画布/日志框
+        # 匹配位置等效色；Entry 与 ttk 跳过。标记 _keep_bg 的保留固定底色。
+        if (not isinstance(w, (GradientPane, GlassLabel))
+                and not getattr(w, "_keep_bg", False)):
             try:
                 cls = w.winfo_class()
             except Exception:
@@ -1183,7 +1353,7 @@ class RoundButton(tk.Canvas):
 
     def __init__(self, master, text: str, command=None, width: int = 96,
                  height: int = 32, radius: int = BTN_RADIUS,
-                 fill: str = CARD2, fg: str = TEXT, hover: str = CARD3,
+                 fill: str = CARD, fg: str = TEXT, hover: str = CARD3,
                  font_size: int = FS, bold: bool = False, bg: str = CARD, **kw):
         # bg 必须是「父容器」的颜色：画布底色和圆角外露出的就是这个色，
         # 写死成窗口背景会在卡片里挖出四个暗角
@@ -1192,6 +1362,8 @@ class RoundButton(tk.Canvas):
         self._text = text
         self._command = command
         self._fill = fill
+        self._base = None          # tint 注入的卡片等效玻璃色，盖过默认色
+        self._custom = False       # 显式指定配色（绿/蓝等）时不被 tint 盖掉
         self._hover = hover
         self._fg = fg
         self._radius = radius
@@ -1199,20 +1371,23 @@ class RoundButton(tk.Canvas):
         self._enabled = True
         self._draw(fill)
         self.bind("<Enter>", lambda _e: self._draw(self._hover))
-        self.bind("<Leave>", lambda _e: self._draw(self._fill))
+        self.bind("<Leave>", lambda _e: self._draw(self._rest()))
         self.bind("<ButtonPress-1>", lambda _e: self._draw(self._hover))
         self.bind("<ButtonRelease-1>", self._on_release)
+
+    def _rest(self) -> str:
+        """静止态底色：显式配色优先；否则用 tint 注入的等效色融进玻璃。"""
+        if self._custom:
+            return self._fill
+        return self._base or self._fill
 
     def _draw(self, color: str) -> None:
         self.delete("all")
         w, h = int(self["width"]), int(self["height"])
-        # 玻璃感：同色系上亮下暗 + 一圈极细亮边
-        top = _mix(color, "#FFFFFF", 0.16)
-        bot = _mix(color, "#000000", 0.14)
+        # 纯色平涂：不描边、不打高光、不压内阴影，让按钮底融进卡片玻璃。
         photo = glass_image(w, h, self._radius,
-                            top="#%02X%02X%02X" % top,
-                            bottom="#%02X%02X%02X" % bot,
-                            edge=0.14, highlight=0.20,
+                            top=color, bottom=color,
+                            edge=0.0, highlight=0.0, inner_shadow=0.0,
                             outside_color=self.cget("bg"))
         self.create_image(0, 0, anchor="nw", image=photo)
         self._photo = photo
@@ -1228,11 +1403,11 @@ class RoundButton(tk.Canvas):
 
     def set_text(self, text: str) -> None:
         self._text = text
-        self._draw(self._fill)
+        self._draw(self._rest())
 
     def set_enabled(self, ok: bool) -> None:
         self._enabled = bool(ok)
-        self._draw(self._fill)
+        self._draw(self._rest())
 
     def set_command(self, command) -> None:
         """换绑点击回调（任务完成后把「更新」换成「重启」这类）。"""
@@ -1241,7 +1416,19 @@ class RoundButton(tk.Canvas):
     def set_fill(self, fill: str) -> None:
         """换底色（开关类按钮用：开启绿、关闭灰）。"""
         self._fill = fill
+        self._custom = True
         self._draw(fill)
+
+    def refresh(self, bg: str | None = None) -> None:
+        """卡片 tint 改色后跟着重画：默认控件用等效色融进背景，
+        显式配色的按钮（绿/蓝）保持原色。"""
+        if bg and not self._custom:
+            self._base = bg
+        try:
+            self.configure(bg=bg or self.cget("bg"))
+        except Exception:
+            pass
+        self._draw(self._rest())
 
 
 class RoundProgress(tk.Canvas):
@@ -1276,7 +1463,7 @@ class RoundEntry(tk.Frame):
     """
 
     def __init__(self, master, width: int = 200, height: int = 30,
-                 radius: int = BTN_RADIUS, fill: str = CARD2,
+                 radius: int = BTN_RADIUS, fill: str = CARD,
                  show: str = "", bg: str = CARD,
                  placeholder: str = "", **kw):
         super().__init__(master, bg=bg, **kw)
@@ -1287,6 +1474,7 @@ class RoundEntry(tk.Frame):
         self._ew, self._eh = int(width), int(height)
         self._er = radius
         self._efill = fill
+        self._base = None          # tint 注入的卡片等效玻璃色，盖过默认色
         self._bg = bg
         self.canvas = tk.Canvas(self, width=width, height=height,
                                 highlightthickness=0, bd=0, bg=bg)
@@ -1311,11 +1499,10 @@ class RoundEntry(tk.Frame):
         outside_color 用当前底色（卡片 tint 会改），否则圆角外会留一圈白角。
         """
         bg = self.cget("bg")
+        base = self._base or self._efill
         photo = glass_image(self._ew, self._eh, self._er,
-                            top=self._efill,
-                            bottom="#%02X%02X%02X" % _mix(
-                                self._efill, "#000000", 0.07),
-                            edge=0.18, highlight=0.0, inner_shadow=0.12,
+                            top=base, bottom=base,
+                            edge=0.0, highlight=0.0, inner_shadow=0.0,
                             outside_color=bg)
         self._photo = photo
         self.canvas.delete("bgimg")
@@ -1324,12 +1511,14 @@ class RoundEntry(tk.Frame):
         self.canvas.tag_lower("bgimg")
 
     def refresh(self, bg: str | None = None) -> None:
-        """卡片 tint 改色后跟着重画（否则圆角外还是旧底色 = 白角）。"""
+        """卡片 tint 改色后跟着重画：底色用等效玻璃色，融进卡片背景。"""
         if bg:
+            self._base = bg
             self._bg = bg
             try:
                 self.configure(bg=bg)
                 self.canvas.configure(bg=bg)
+                self.entry.configure(bg=bg)
             except Exception:
                 pass
         self._draw()
@@ -1390,7 +1579,7 @@ class RoundCombo(tk.Canvas):
 
     def __init__(self, master, values: list[str], width: int = 200,
                  height: int = 30, radius: int = BTN_RADIUS,
-                 fill: str = CARD2, readonly: bool = True,
+                 fill: str = CARD, readonly: bool = True,
                  bg: str = CARD, **kw):
         super().__init__(master, width=width, height=height,
                          highlightthickness=0, bd=0, bg=bg,
@@ -1399,6 +1588,7 @@ class RoundCombo(tk.Canvas):
         self._cw, self._ch = int(width), int(height)
         self._radius = radius
         self._fill = fill
+        self._base = None          # tint 注入的卡片等效玻璃色，盖过默认色
         self._bg = bg
         self._readonly = readonly
         self._ph = None
@@ -1446,11 +1636,10 @@ class RoundCombo(tk.Canvas):
         # 用极轻的上下渐变 + 暗细边表达「凹进去的输入框」。
         # outside 必须取「当前」底色：卡片 tint() 会把控件的 bg 改成
         # 卡片玻璃的实际色，还按初始的 CARD 画圆角外就会留一圈白角
+        base = self._base or self._fill
         photo = glass_image(self._cw, self._ch, self._radius,
-                            top=self._fill,
-                            bottom="#%02X%02X%02X" % _mix(
-                                self._fill, "#000000", 0.07),
-                            edge=0.18, highlight=0.0, inner_shadow=0.14,
+                            top=base, bottom=base,
+                            edge=0.0, highlight=0.0, inner_shadow=0.0,
                             outside_color=self.cget("bg"))
         self._ph = photo
         self.create_image(0, 0, anchor="nw", image=photo)
@@ -1468,6 +1657,16 @@ class RoundCombo(tk.Canvas):
         self.create_line(cx - 4, cy - 2, cx, cy + 2.5, cx + 4, cy - 2,
                          fill=TEXT2, width=1.6, capstyle="round",
                          joinstyle="round")
+
+    def refresh(self, bg: str | None = None) -> None:
+        """卡片 tint 改色后跟着重画：底色用等效玻璃色，融进卡片背景。"""
+        if bg:
+            self._base = bg
+            try:
+                self.configure(bg=bg)
+            except Exception:
+                pass
+        self._draw()
 
     # ---------------------------------------------------------------- 弹出层
     def _toggle(self, _e=None) -> None:
@@ -1684,16 +1883,6 @@ class RoundCombo(tk.Canvas):
             except Exception:
                 pass
 
-    def refresh(self, bg: str | None = None) -> None:
-        """卡片 tint 改色后跟着重画（否则圆角外还是旧底色 = 白角）。"""
-        if bg:
-            self._bg = bg
-            try:
-                self.configure(bg=bg)
-            except Exception:
-                pass
-        self._draw()
-
     # ---------------------------------------------------------------- 接口
     def get(self) -> str:
         return self.var.get()
@@ -1754,6 +1943,13 @@ class ToggleRow(tk.Frame):
         self._draw()
         self.switch.bind("<Button-1>", self._toggle)
         self._label.bind("<Button-1>", self._toggle)
+
+    def set_text(self, text: str) -> None:
+        """更新左侧说明文字（不改动开关状态）。"""
+        try:
+            self._label.configure(text=text)
+        except Exception:
+            pass
 
     def pack_extra(self) -> None:
         """把 extra 插到文字和开关之间。有内容时调一次即可。"""

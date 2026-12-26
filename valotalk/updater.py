@@ -17,10 +17,15 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import subprocess
+import sys
+import tempfile
 import threading
 import time
+import requests
 import urllib.error
 import urllib.request
 import zipfile
@@ -35,6 +40,14 @@ REMOTE_REPO = "LinDS-9A/ValoTalk"
 # 仍返回旧版本，几小时才刷新），会导致「发布了新版但用户查不到」。
 # 改用 data.jsdelivr.com 的版本列表 API（立即更新），下载用 @tag 固定版本号。
 CDN = f"https://cdn.jsdelivr.net/gh/{REMOTE_REPO}"
+
+# ★ 国内加速代理：GitHub release 下载走这些代理，按顺序尝试
+_CN_PROXIES = (
+    "https://gh-proxy.com/",
+    "https://mirror.ghproxy.com/",
+    "https://ghfast.top/",
+    "",  # 直连兜底
+)
 VERSIONS_API = f"https://data.jsdelivr.com/v1/packages/gh/{REMOTE_REPO}"
 # GitHub API：新 tag 比 jsdelivr 版本列表更新得及时，还直接给 prerelease 标记。
 # 不传 token（未认证 60 次/小时），限流了就当拿不到，不影响主流程。
@@ -47,13 +60,44 @@ def _tag_url(version: str, path: str) -> str:
 
 ROOT = Path(__file__).resolve().parent.parent
 
+
+def is_frozen() -> bool:
+    """是否跑在 PyInstaller 打包产物里（而非源码文件夹）。"""
+    return bool(getattr(sys, "frozen", False)) or hasattr(sys, "_MEIPASS")
+
+
+def install_dir() -> Path:
+    """程序所在目录。
+
+    打包后：exe 所在文件夹（`ValoTalk/`，与 config.json/models/cache 同层）；
+    源码运行：仓库根目录。
+    """
+    if is_frozen():
+        return Path(sys.executable).resolve().parent
+    return ROOT
+
 # 要更新哪些文件（相对仓库根）。故意不含 config.json / models / cache。
 UPDATE_FILES = [
     "valotalk/__init__.py",
     "valotalk/__main__.py",
     "valotalk/app.py",
+    "valotalk/app_about.py",
+    "valotalk/app_chrome.py",
+    "valotalk/app_hotkeys.py",
+    "valotalk/app_lifecycle.py",
+    "valotalk/app_update.py",
+    "valotalk/app_profiles.py",
+    "valotalk/app_remote.py",
+    "valotalk/app_settings.py",
+    "valotalk/app_tray.py",
+    "valotalk/app_uibus.py",
+    "valotalk/app_view.py",
+    "valotalk/app_workers.py",
+    "valotalk/job.py",
     "valotalk/asr.py",
     "valotalk/asr_cloud.py",
+    "valotalk/audio_filter.py",
+    "valotalk/callouts.py",
     "valotalk/capture.py",
     "valotalk/config.py",
     "valotalk/envcheck.py",
@@ -61,8 +105,10 @@ UPDATE_FILES = [
     "valotalk/overlay.py",
     "valotalk/profiles.py",
     "valotalk/remote.py",
+    "valotalk/team_filter.py",
     "valotalk/terms.py",
     "valotalk/translate.py",
+    "valotalk/voice_catalog.py",
     "valotalk/tts.py",
     "valotalk/ui_theme.py",
     "valotalk/winapi.py",
@@ -70,8 +116,13 @@ UPDATE_FILES = [
     "valotalk/update_ui.py",
     # 资源：背景图是界面必需（缺了 GradientPane 直接白屏），
     # 赞助码缺了只是关于页少一块，不致命但一起更新
+    "valotalk/assets/announce.txt",
     "valotalk/assets/bg.png",
+    "valotalk/assets/icon.ico",
+    "valotalk/assets/icon.png",
     "valotalk/assets/sponsor.png",
+    "valotalk/assets/thanks.csv",
+    "valotalk/assets/thanks.json",
     "run.bat",
     "README.md",
     "CHANGELOG.md",
@@ -157,9 +208,21 @@ class Updater:
         self._get = cfg_get
         self.log = log or (lambda *_a, **_k: None)
         self.last_error = ""
-        self._cache_dir = ROOT / "cache" / "update"
+        self._frozen = is_frozen()
+        self._root = install_dir()
+        self._cache_dir = self._root / "cache" / "update"
         self._staging = self._cache_dir / "staging"
         self._cancel = threading.Event()
+        # 新版本启动成功后，清掉上一版交换留下的 .old
+        self.cleanup_old_backup()
+        # 启动时清掉上一轮更新残留：交接标记 + 暂存目录（下次下载前会重建）
+        if self.has_pending_exe_update():
+            self.discard_pending()
+        self.cleanup()
+
+    @property
+    def frozen(self) -> bool:
+        return self._frozen
 
     # ---------- 检查 ----------
     def channel(self) -> str:
@@ -345,9 +408,8 @@ class Updater:
                  progress=None) -> Path | None:
         """下载更新包到 staging。
 
-        优先下 zip（仓库 dist/ 目录里那份）：jsdelivr 单文件一次请求，
-        首次约 20s、命中 CDN 缓存后约 3s。
-        逐文件拉源码要 65-95s（@main 每个文件都实时拉），只作为兜底。
+        源码版：优先整包 zip，逐文件兜底。
+        打包版：只能下载 exe 整包 zip，没有逐文件兜底（拼不出可执行产物）。
         """
         self._cancel.clear()
         if self._staging.exists():
@@ -359,59 +421,89 @@ class Updater:
         if self._cancel.is_set():
             self.last_error = "已取消"
             return None
+        if self._frozen:
+            self.last_error = "未获取到 exe 安装包，请到 GitHub Releases 手动下载"
+            return None
         self.log("[更新] zip 没下到，改用逐文件（会慢一些）…")
         return self._download_files(info, progress)
 
     # ---------- 方式一：整包 zip ----------
     def _download_zip(self, info: UpdateInfo, progress=None) -> bool:
-        # 必须用 @tag 固定版本号：@main 有 CDN 缓存延迟
-        url = _tag_url(info.version, f"dist/ValoTalk-v{info.version}.zip")
+        # ★ 国内加速：多代理按顺序尝试，总有一个能通
+        if self._frozen:
+            rel = f"dist/ValoTalk-v{info.version}-exe.zip"
+        else:
+            rel = f"dist/ValoTalk-v{info.version}.zip"
+        base_url = _tag_url(info.version, rel)
+        urls = [p + base_url for p in _CN_PROXIES if p]
+        urls.append(base_url)  # 直连兜底
         if progress:
             try:
                 progress(0, 100)
             except Exception:
                 pass
-        data = _get_retry(url, tries=2, timeout=60)
-        if not data or len(data) < 4096:
-            return False
+        for url in urls:
+            if self._try_download(url, progress):
+                return True
+        return False
+
+    def _try_download(self, url: str, progress=None) -> bool:
         try:
-            tmp_zip = self._cache_dir / f"_v{info.version}.zip"
-            tmp_zip.write_bytes(data)
-            with zipfile.ZipFile(tmp_zip) as z:
-                names = z.namelist()
-                # 找出顶层目录（如 ValoTalk-v2.1.3/），剥掉
-                tops = {n.split("/")[0] for n in names if "/" in n}
-                top = tops.pop() if len(tops) == 1 else ""
-                for n in names:
-                    if n.endswith("/"):
-                        continue
-                    rel = n[len(top) + 1:] if top and n.startswith(top + "/") else n
-                    if not rel or rel.startswith(".."):
-                        continue
-                    # 只取我们需要的，别把 models/cache 之类带进来
-                    if not (rel.startswith("valotalk/") or rel == "run.bat"
-                            or rel == "README.md"):
-                        continue
-                    dst = self._staging / rel
-                    dst.parent.mkdir(parents=True, exist_ok=True)
-                    with z.open(n) as src, open(dst, "wb") as out:
-                        shutil.copyfileobj(src, out)
-            tmp_zip.unlink(missing_ok=True)
+            resp = requests.get(url, timeout=60, stream=True)
+            resp.raise_for_status()
+            dest = self._staging / "update.zip"
+            total = int(resp.headers.get("content-length", 0))
+            done = 0
+            with open(dest, "wb") as f:
+                for chunk in resp.iter_content(65536):
+                    if self._cancel.is_set():
+                        return False
+                    f.write(chunk)
+                    done += len(chunk)
+                    if progress and total:
+                        progress(done, total)
+            # 校验 + 解压到 staging
+            with zipfile.ZipFile(dest) as z:
+                if z.testzip() is not None:
+                    raise ValueError("zip 完整性校验失败")
+                self._extract_zip(z)
+            dest.unlink(missing_ok=True)
+            if self._frozen:
+                if not (self._staging / "ValoTalk.exe").exists():
+                    self.last_error = "exe 包解压后缺少 ValoTalk.exe"
+                    return False
+            elif not (self._staging / "valotalk" / "app.py").exists():
+                self.last_error = "zip 里没有 valotalk/app.py"
+                return False
+            return True
         except Exception as exc:
-            self.last_error = f"解压失败：{exc}"
+            self.last_error = f"zip 下载/解压失败：{exc}"
             return False
 
-        if progress:
-            try:
-                progress(100, 100)
-            except Exception:
-                pass
-        got = len([p for p in self._staging.rglob("*") if p.is_file()])
-        if not (self._staging / "valotalk" / "app.py").exists():
-            self.last_error = "zip 里没有 valotalk/app.py"
-            return False
-        self.log(f"[更新] 整包解压完成，{got} 个文件")
-        return True
+    def _extract_zip(self, z: zipfile.ZipFile) -> None:
+        """把 release zip 解到 staging。
+
+        - 打包版（frozen）：整包 onedir，全部解出（exe + _internal），不做白名单。
+        - 源码版：剥掉顶层目录，只取需要的文件，不带 models/cache/config。
+        """
+        names = z.namelist()
+        tops = {n.split("/")[0] for n in names if "/" in n}
+        top = tops.pop() if len(tops) == 1 else ""
+        for n in names:
+            if n.endswith("/"):
+                continue
+            rel = n[len(top) + 1:] if top and n.startswith(top + "/") else n
+            if not rel or rel.startswith(".."):
+                continue
+            if not self._frozen:
+                # 只取需要的，别把 models / cache / config.json 带进来
+                if not (rel.startswith("valotalk/") or rel == "run.bat"
+                        or rel in ("README.md", "CHANGELOG.md")):
+                    continue
+            dst = self._staging / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(n) as src, open(dst, "wb") as out:
+                shutil.copyfileobj(src, out)
 
     # ---------- 方式二：逐文件（兜底） ----------
     def _download_files(self, info: UpdateInfo, progress=None) -> Path | None:
@@ -476,12 +568,23 @@ class Updater:
 
     # ---------- 应用 ----------
     def apply(self, staging: Path | None = None) -> bool:
-        """备份当前 valotalk/ 后覆盖。返回是否成功。"""
+        """应用更新。返回是否成功。
+
+        - 源码版：备份当前 valotalk/ 后就地覆盖。
+        - 打包版：exe 和 _internal 被运行中的进程锁住，不能就地替换；
+          这里只校验暂存包并写「待更新」标记，真正的交换在退出后由
+          `restart_for_update()` 拉起的临时批处理完成。
+        """
         staging = staging or self._staging
         if not staging.exists():
             self.last_error = "没有已下载的更新"
             return False
 
+        if self._frozen:
+            return self._stage_exe_update(staging)
+        return self._apply_source(staging)
+
+    def _apply_source(self, staging: Path) -> bool:
         old = self.local_version()
         backup = self._cache_dir / "backup" / old
         try:
@@ -497,7 +600,7 @@ class Updater:
 
         done: list[str] = []
         try:
-            for rel in (staging.rglob("*")):
+            for rel in staging.rglob("*"):
                 if not rel.is_file():
                     continue
                 target = ROOT / rel.relative_to(staging)
@@ -511,6 +614,138 @@ class Updater:
 
         self.log(f"[更新] 已覆盖 {len(done)} 个文件，备份在 {backup}")
         return True
+
+    # ---------- 打包版：暂存 + 退出后交换 ----------
+    def _stage_exe_update(self, staging: Path) -> bool:
+        """校验暂存的新 onedir，写待更新标记。"""
+        new_exe = staging / "ValoTalk.exe"
+        new_internal = staging / "_internal"
+        if not new_exe.exists() or not new_internal.exists():
+            self.last_error = "暂存包缺少 ValoTalk.exe 或 _internal"
+            return False
+        marker = {
+            "version": self.local_version(),
+            "new_exe": str(new_exe),
+            "new_internal": str(new_internal),
+            "install": str(self._root),
+            "pid": os.getpid(),
+        }
+        try:
+            self._cache_dir.mkdir(parents=True, exist_ok=True)
+            (self._cache_dir / "pending.json").write_text(
+                json.dumps(marker, ensure_ascii=False, indent=2),
+                encoding="utf-8")
+        except Exception as exc:
+            self.last_error = f"写待更新标记失败：{exc}"
+            return False
+        self.log("[更新] 新版本已暂存，重启后完成替换")
+        return True
+
+    def has_pending_exe_update(self) -> bool:
+        """是否存在待应用的打包版更新。"""
+        return (self._cache_dir / "pending.json").exists()
+
+    def restart_for_update(self) -> bool:
+        """退出后由临时批处理完成打包版交换并重启新 exe。
+
+        返回 True 表示已拉起交换过程；False 表示不是打包版，调用方应
+        走源码版的重启方式。
+        """
+        if not self._frozen:
+            return False
+        marker_path = self._cache_dir / "pending.json"
+        if not marker_path.exists():
+            self.last_error = "没有待应用的打包更新"
+            return False
+        try:
+            marker = json.loads(marker_path.read_text(encoding="utf-8"))
+            install = Path(marker["install"])
+            new_exe = Path(marker["new_exe"])
+            new_internal = Path(marker["new_internal"])
+            old_pid = int(marker.get("pid", 0) or 0)
+            exe_name = Path(sys.executable).name
+            batch = self._write_swap_batch(install, new_exe, new_internal,
+                                           old_pid, exe_name)
+            subprocess.Popen(
+                ["cmd", "/c", str(batch)],
+                cwd=str(install),
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                | getattr(subprocess, "DETACHED_PROCESS", 0)
+                | getattr(subprocess, "NEW_PROCESS_GROUP", 0),
+                close_fds=True,
+            )
+            self.log("[更新] 已触发后台交换，稍后自动重启新版本")
+            return True
+        except Exception as exc:
+            self.last_error = f"拉起后台更新失败：{exc}"
+            return False
+
+    def _write_swap_batch(self, install: Path, new_exe: Path,
+                          new_internal: Path, old_pid: int,
+                          exe_name: str) -> Path:
+        """生成退出后执行交换的临时批处理。
+
+        顺序：等主进程退出 → 旧 exe/_internal 挪成 .old 备份 → 新包就位
+        → 启动新 exe。config.json / models / cache / logs 不参与交换。
+        """
+        install = str(install)
+        new_exe = str(new_exe)
+        new_internal = str(new_internal)
+        target_exe = Path(install) / exe_name
+        old_internal = Path(install) / "_internal"
+        old_exe = Path(install) / f"{exe_name}.old"
+        old_internal_old = Path(install) / "_internal.old"
+
+        lines = [
+            "@echo off",
+            "chcp 65001 >nul",
+            "setlocal",
+            f"set \"INSTALL={install}\"",
+        ]
+        if old_pid:
+            lines += [
+                f":waitpid",
+                f'tasklist /FI "PID eq {old_pid}" 2>nul | find /I "{exe_name}" >nul',
+                "if not errorlevel 1 ( ping -n 2 127.0.0.1 >nul & goto waitpid )",
+                "ping -n 2 127.0.0.1 >nul",
+            ]
+        else:
+            lines.append("ping -n 3 127.0.0.1 >nul")
+
+        # 清掉上一轮残留的 .old
+        lines += [
+            f'if exist "{old_internal_old}" rmdir /S /Q "{old_internal_old}"',
+            f'if exist "{old_exe}" del /Q "{old_exe}"',
+            # 旧包挪成备份
+            f'ren "{old_internal}" "_internal.old"',
+            f'ren "{target_exe}" "{exe_name}.old"',
+            # 新包就位
+            f'move /Y "{new_internal}" "{old_internal}"',
+            f'move /Y "{new_exe}" "{target_exe}"',
+            # 启动新版本
+            f'start "" "{target_exe}"',
+            f'del /Q "%~f0"',
+        ]
+        path = Path(tempfile.gettempdir()) / "valotalk_update_swap.bat"
+        path.write_text("\r\n".join(lines), encoding="utf-8")
+        return path
+
+    def discard_pending(self) -> None:
+        """清除待更新标记（用户取消 / 更新失败时）。"""
+        marker = self._cache_dir / "pending.json"
+        if marker.exists():
+            marker.unlink(missing_ok=True)
+
+    def cleanup_old_backup(self) -> None:
+        """新版本启动成功后，清掉上一版的 .old 备份。"""
+        try:
+            old_internal = self._root / "_internal.old"
+            if old_internal.exists():
+                shutil.rmtree(old_internal, ignore_errors=True)
+            for f in self._root.glob("*.exe.old"):
+                f.unlink(missing_ok=True)
+        except Exception:
+            pass
 
     def cleanup(self) -> None:
         shutil.rmtree(self._staging, ignore_errors=True)

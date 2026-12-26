@@ -580,7 +580,7 @@ class AudioSource:
         if sc is None:
             self.error = "soundcard 未安装"
             return
-        com_initialize()          # 必须在工作线程里初始化 COM
+        com_initialize()
         try:
             dev = self._open()
         except Exception as exc:

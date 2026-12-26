@@ -19,7 +19,8 @@ import sys
 
 __all__ = [
     "MIN_MINOR", "MAX_MINOR", "python_state", "python_problem",
-    "missing_deps", "describe_python", "show_blocking_dialog", "DOWNLOAD_URL",
+    "missing_deps", "optional_deps", "describe_python",
+    "show_blocking_dialog", "DOWNLOAD_URL",
 ]
 
 # 3.10 ~ 3.14。
@@ -40,6 +41,18 @@ REQUIRED_IMPORTS = (
     ("mss", "mss"),
     ("cv2", "opencv-python-headless"),
     ("onnxruntime", "onnxruntime"),
+    ("miniaudio", "miniaudio"),
+    ("PIL", "Pillow"),
+)
+
+# 可选依赖：缺了对应功能降级，不拦启动。(import 名, 功能说明)
+OPTIONAL_IMPORTS = (
+    ("qrcode", "qrcode（手机遥控二维码）"),
+    ("pystray", "pystray（系统托盘）"),
+    ("pycaw", "pycaw（进程声音过滤）"),
+    ("sounddevice", "sounddevice（TTS 备用播放）"),
+    ("soundfile", "soundfile（TTS 备用解码）"),
+    ("winrt", "winrt（Windows 原生 OCR）"),
 )
 
 
@@ -85,19 +98,28 @@ def python_problem(vi: tuple[int, int] | None = None) -> str:
     )
 
 
-def missing_deps() -> list[str]:
-    """返回缺失依赖的 pip 包名（不是 import 名）。"""
+def _imports_missing(imports) -> list[str]:
     missing: list[str] = []
-    for item in REQUIRED_IMPORTS:
+    for item in imports:
         if isinstance(item, tuple):
-            mod, pip_name = item
+            mod, label = item
         else:
-            mod, pip_name = item, item
+            mod, label = item, item
         try:
             __import__(mod)
         except Exception:
-            missing.append(pip_name)
+            missing.append(label)
     return missing
+
+
+def missing_deps() -> list[str]:
+    """返回缺失的必需依赖 pip 包名（不是 import 名）。缺了这些没法跑。"""
+    return _imports_missing(REQUIRED_IMPORTS)
+
+
+def optional_deps() -> list[str]:
+    """返回缺失的可选依赖说明。缺了对应功能降级，不拦启动。"""
+    return _imports_missing(OPTIONAL_IMPORTS)
 
 
 def show_blocking_dialog(message: str, title: str = "Python 版本不支持") -> None:

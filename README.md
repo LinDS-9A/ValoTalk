@@ -109,24 +109,24 @@ A：调整字幕字号（字幕右上角），或设置聊天区域。
 A：检查网络连接，重新启动程序会自动继续下载。
 
 **Q：怎么更新？**
-A：程序启动时自动检查更新。exe 版会引导你下载新安装包，解压覆盖即可。
+A：程序启动时自动检查更新。源码版在程序内覆盖文件；exe 版下载到暂存目录后，点「立即重启」由后台交换 `ValoTalk.exe` 和 `_internal/` 并自动重启，`config.json / models / cache` 保留不动。也可以到 GitHub Releases 手动下载最新包覆盖。
 
 ---
 
 ## 🔄 老用户升级
 
+**exe 版**：程序内点更新 → 下载完成 → 立即重启即可，配置和模型保留；或手动：
+
 1. 下载新版 `ValoTalk-vX.X.X-exe.zip`
 2. 解压到新文件夹
-3. 把旧的 `config.json` 复制到新文件夹（和 `ValoTalk.exe` 同层）
+3. 把旧的 `config.json`、`models/` 复制到新文件夹（和 `ValoTalk.exe` 同层）
 4. 双击 `ValoTalk.exe`
-
-配置会自动沿用，模型不用重新下载。
 
 ---
 
 ## 🛠️ 技术栈
 
-Python 3.13 + tkinter + faster-whisper + Edge-TTS + OpenCV + soundcard
+Python 3.10–3.14（推荐 3.13）+ tkinter + faster-whisper + Edge-TTS + OpenCV + soundcard
 
 ---
 

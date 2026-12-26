@@ -21,8 +21,21 @@ opencv-python-headless>=4.9
 rapidocr-onnxruntime>=1.3; python_version < "3.13"
 rapidocr>=3.0; python_version >= "3.13"
 onnxruntime>=1.17
+# 界面圆角渲染（qrcode[pil] 会顺带装上，但 ui_theme 直接用，显式列出）
+Pillow>=10.0
+# 本地 Web 界面壳（PyWebView / WebView2）：新界面层，二期接通后端
+pywebview>=6.2
 # 手机遥控的二维码。缺了它点「二维码」只会复制网址、不弹窗
 qrcode[pil]>=7.4
 
+# ---- 以下为可选依赖：缺了对应功能降级，不影响主流程 ----
+# 系统托盘图标
+pystray>=0.19
+# 按进程名过滤游戏声音（Windows 音频会话枚举）
+pycaw>=20240210
+# TTS 备用解码（只吃 wav/flac；主用 miniaudio）
+soundfile>=0.12
+
 # GPU 加速（无 NVIDIA 显卡可跳过；缺了会走 CPU，识别慢 15 倍以上）
 #   pip install nvidia-cublas-cu12 nvidia-cudnn-cu12
+
