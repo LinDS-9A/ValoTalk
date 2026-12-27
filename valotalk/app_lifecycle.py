@@ -33,7 +33,7 @@ class LifecycleMixin:
     def start(self) -> None:
         if self._running:
             return
-        # ★ 模型没下载完不允许开始
+        # ★ 本地识别模型必须下载完成才允许开始（即便用云端识别，本地也作兜底）。
         from pathlib import Path as _P
         model_size = str(self._get("asr.model", "small") or "small")
         model_dir = _P(self._get("asr.download_root", "models") or "models")

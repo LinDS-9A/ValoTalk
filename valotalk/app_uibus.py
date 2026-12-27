@@ -9,6 +9,20 @@ import queue
 import time
 
 from . import callouts
+from .config import LOG_DIR
+
+# 每次启动一个带日期+时间戳的日志文件，避免多次运行覆盖同一份
+_LOG_FILE = LOG_DIR / f"valotalk-{time.strftime('%Y%m%d-%H%M%S')}.log"
+
+
+def _append_log_file(line: str) -> None:
+    """把一行日志追加落盘；任何异常都不能影响主流程。"""
+    try:
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        with open(_LOG_FILE, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    except Exception:
+        pass
 
 
 class UiBusMixin:
@@ -70,10 +84,13 @@ class UiBusMixin:
         self.root.after(40, self._pump_ui)
 
     def log(self, msg: str) -> None:
-        line = time.strftime("%H:%M:%S ") + str(msg)
+        text = str(msg)
+        line = time.strftime("%H:%M:%S ") + text
         self.log_lines.append(line)
         if len(self.log_lines) > 800:
             self.log_lines = self.log_lines[-500:]
+        # 落盘一份：打包版控制台不可见，反馈者直接发 logs/valotalk.log 定位
+        _append_log_file(time.strftime("%Y-%m-%d %H:%M:%S ") + text)
 
         def apply():
             try:

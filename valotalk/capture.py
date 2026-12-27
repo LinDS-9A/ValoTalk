@@ -250,7 +250,7 @@ class SileroSegmenter:
         self.check_every = max(1, int(0.30 * sr))
         self.check_fast = max(1, int(float(cfg.get("check_fast_ms", 120)) / 1000.0 * sr))
         self._next_check = self.check_every
-        self.min_speech_s = float(cfg.get("silero_min_speech_ms", 300)) / 1000.0
+        self.min_speech_s = float(cfg.get("min_speech_ms", 250)) / 1000.0
         self.max_len_s = float(cfg.get("max_utterance_ms", 9000)) / 1000.0
         self.window_s = float(cfg.get("silero_window_s", 12.0))
 
@@ -274,7 +274,7 @@ class SileroSegmenter:
             self._fn = get_speech_timestamps
             self._opts = VadOptions(
                 threshold=float(cfg.get("silero_threshold", 0.5)),
-                min_speech_duration_ms=int(cfg.get("silero_min_speech_ms", 300)),
+                min_speech_duration_ms=int(cfg.get("min_speech_ms", 250)),
                 min_silence_duration_ms=int(cfg.get("silero_min_silence_ms", 220)),
                 speech_pad_ms=int(cfg.get("silero_pad_ms", 120)),
             )

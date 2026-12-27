@@ -124,14 +124,18 @@ class WorkersMixin:
                 job.asr_backend = "cloud"
             else:
                 err = self.asr_cloud.last_error or "返回空"
-                # ★★ 游戏时绝不回退到本地 whisper！
-                #   本地 whisper 在 CPU 上实时率 0.24，打游戏时跑它
-                #   会把 CPU 打满 → 画面卡死 → 只能长按电源键重启。
-                #   云端失败就跳过这一句，宁可漏翻译也不让游戏卡死。
+                # 是否回退本地 whisper，按 asr.cloud_fallback 配置走。
+                # 关闭时（默认）：云端失败就跳过这句，避免 CPU 跑满卡死；
+                # 开启时：落本地 whisper 兜底识别。
+                fallback = bool(self._get("asr.cloud_fallback", False))
+                if not fallback:
+                    if now - getattr(self, "_cloud_warn_at", 0) > 60:
+                        self._cloud_warn_at = now
+                        self.log(f"[云端ASR] 失败（{err}），跳过这句（未开启本地回退）")
+                    return ""
                 if now - getattr(self, "_cloud_warn_at", 0) > 60:
                     self._cloud_warn_at = now
-                    self.log(f"[云端ASR] 失败（{err}），跳过这句（不回退本地，"
-                             f"避免占 CPU）")
+                    self.log(f"[云端ASR] 失败（{err}），回退本地识别")
 
         if not text:
             # 本地

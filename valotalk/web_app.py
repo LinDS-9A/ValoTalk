@@ -670,6 +670,7 @@ class Bridge:
                         else "beta" if channel.startswith("beta")
                         else "stable"),
             "voice_enabled": app._voice_enabled(),
+            "cloud_fallback": bool(app._get("asr.cloud_fallback", False)),
             "close_action": str(app._get("ui.close_action", "quit") or "quit"),
             "announce": app._load_announce(),
             "thanks": app._read_local_thanks(),
@@ -715,6 +716,13 @@ class Bridge:
         self._safe(app._bind_hotkeys, "重绑热键")
         app.log(f"[语音] 中译英语音 → {'开' if on else '关'}"
                 + ("（保留译文与复制）" if not on else ""))
+        return {"ok": True}
+
+    def set_fallback(self, on: bool) -> dict:
+        app = self._app
+        on = bool(on)
+        app._set("asr.cloud_fallback", on)
+        app.log(f"[识别] 云端失败回退本地 → {'开' if on else '关'}")
         return {"ok": True}
 
     # ---- 页面导航 ----

@@ -232,6 +232,7 @@ async function refreshAbout() {
   $("sel-channel").value = CHANNEL_LABEL[a.channel] || CHANNEL_LABEL.stable;
   $("sel-close-action").value = CLOSE_LABEL[a.close_action] || CLOSE_LABEL.quit;
   setToggle($("flag-voice"), a.voice_enabled);
+  setToggle($("flag-fallback"), !!a.cloud_fallback);
 
   applyAnnounce(a.announce);
 
@@ -527,6 +528,11 @@ function bindEvents() {
     await call("set_voice", b.classList.contains("on"));
     refreshSettings();
     refreshAbout();
+  });
+  bindClick("flag-fallback", async (e) => {
+    const b = e.currentTarget;
+    setToggle(b, !b.classList.contains("on"));
+    await call("set_fallback", b.classList.contains("on"));
   });
   bindClick("btn-about-update", () => openUpdate());
   bindClick("btn-about-github", () => call("open_github"));

@@ -12,7 +12,7 @@
 
   <!-- 顶栏 -->
   <header class="chrome">
-    <div class="brand">ValoTalk <span class="ver" id="ver">v4.0.0-beta</span></div>
+    <div class="brand">ValoTalk <span class="ver" id="ver">v4.0.1</span></div>
     <div class="state" id="state">● 未启动</div>
     <div class="meter" id="meter"></div>
     <div class="win-ops">
@@ -197,7 +197,7 @@
       <div class="page" id="page-about" hidden>
         <div class="card">
           <h2>ValoTalk <span class="badge" id="about-badge" hidden>测试版</span></h2>
-          <div class="hint" id="about-ver">v4.0.0-beta · 无畏契约实时语音/聊天翻译</div>
+          <div class="hint" id="about-ver">v4.0.1 · 无畏契约实时语音/聊天翻译</div>
           <p class="hint about-note">
             链路：队友语音 → 语音识别（本地/云端）→ 翻译 → 屏幕字幕；
             我说中文 → 翻成目标语言（可复制粘贴，或开语音后 TTS 进游戏麦克风）。
@@ -242,6 +242,11 @@
             <button class="toggle" id="flag-voice" role="switch" aria-checked="false"></button>
           </div>
           <p class="hint">关掉后只保留中文→英文译文，自己复制粘贴即可</p>
+          <div class="toggle-row">
+            <span>云端识别失败后回退本地</span>
+            <button class="toggle" id="flag-fallback" role="switch" aria-checked="false"></button>
+          </div>
+          <p class="hint">关掉时云端识别出错就跳过这句，不占用 CPU 跑本地识别；开启后用本地模型兜底</p>
         </div>
 
         <div class="card">
