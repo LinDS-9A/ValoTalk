@@ -226,6 +226,7 @@ async function refreshAbout() {
   const a = await call("get_about");
   if (!a) return;
   $("about-ver").textContent = `v${a.version} · 无畏契约实时语音/聊天翻译`;
+  $("ver").textContent = `v${a.version}`;
   $("about-badge").hidden = !a.prerelease;
   $("sel-render").value = RENDER_LABEL[a.render_mode] || RENDER_LABEL.lite;
   applyRenderMode(a.render_mode);
