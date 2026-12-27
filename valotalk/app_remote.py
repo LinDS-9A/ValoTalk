@@ -119,6 +119,13 @@ class RemoteMixin:
     def _put_clipboard(self, text: str) -> None:
         """把译文放进剪贴板（必须在 UI 线程调）。"""
         try:
+            if winapi.set_clipboard_text(text):
+                self.log(f"[剪贴板] 已复制，按 Ctrl+V 发到聊天框：{text}")
+                return
+        except Exception as e:
+            self.log(f"[剪贴板] 系统剪贴板写入异常：{e}")
+        # 兜底：非 Web 模式的 Tk 主窗
+        try:
             self.root.clipboard_clear()
             self.root.clipboard_append(text)
             self.log(f"[剪贴板] 已复制，按 Ctrl+V 发到聊天框：{text}")
@@ -130,6 +137,12 @@ class RemoteMixin:
         if not url:
             self.log("[手机] 还没启动，稍等一下")
             return
+        try:
+            if winapi.set_clipboard_text(url):
+                self.log(f"[手机] 已复制：{url}")
+                return
+        except Exception as e:
+            self.log(f"[手机] 系统剪贴板写入异常：{e}")
         try:
             self.root.clipboard_clear()
             self.root.clipboard_append(url)

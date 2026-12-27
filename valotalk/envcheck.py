@@ -14,13 +14,16 @@
 """
 from __future__ import annotations
 
+import ctypes
 import os
 import sys
+import winreg
 
 __all__ = [
     "MIN_MINOR", "MAX_MINOR", "python_state", "python_problem",
     "missing_deps", "optional_deps", "describe_python",
     "show_blocking_dialog", "DOWNLOAD_URL",
+    "DOTNET_MIN_RELEASE", "runtime_problem", "native_error_dialog",
 ]
 
 # 3.10 ~ 3.14。
@@ -32,8 +35,7 @@ MAX_MINOR = 14
 DOWNLOAD_URL = "https://www.python.org/downloads/release/python-3139/"
 
 # 缺了这些就没法跑；名字是 import 名，不是 pip 名
-REQUIRED_IMPORTS = (
-    "numpy",
+REQUIRED_IMPORTS = (    "numpy",
     ("requests", "requests"),
     ("soundcard", "soundcard"),
     ("faster_whisper", "faster-whisper"),
@@ -164,3 +166,93 @@ def check_or_exit(*, allow_env: str = "VALOTALK_ALLOW_UNSUPPORTED_PY") -> bool:
         return True
     show_blocking_dialog(problem)
     return False
+
+
+# ---------------- pythonnet / .NET Framework 运行时探测 ----------------
+#
+# 打包版用 PyWebView(edgechromium) → pythonnet 3.x(netfx) 加载系统 .NET Framework。
+# 干净机器上常见三类启动即崩：
+#   · 下载的 zip 带 MOTW 隔离标记（Zone.Identifier ADS），托管 DLL 被拦；
+#   · 安装包被杀毒软件隔离，Python.Runtime.dll 缺失或被删；
+#   · 系统 .NET Framework 低于 4.7.2，程序集类型解析不出来。
+# 这些问题在 import webview 阶段直接抛 traceback，普通用户看不懂，这里提前拦下来
+# 给一段中文说明，而不是扔一个 Unhandled exception 窗口。
+
+# .NET Framework 4.7.2 的 Release 号；4.8 = 528040。
+DOTNET_MIN_RELEASE = 461808
+
+
+def _dotnet_release() -> int | None:
+    """读系统 .NET Framework Release 号；查不到返回 None。"""
+    try:
+        # 64 位视图，避免 32 位进程被重定向到 Wow6432Node
+        key = winreg.OpenKey(
+            winreg.HKEY_LOCAL_MACHINE,
+            r"SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full",
+            0,
+            winreg.KEY_READ | winreg.KEY_WOW64_64KEY,
+        )
+        try:
+            val, _ = winreg.QueryValueEx(key, "Release")
+            return int(val)
+        finally:
+            winreg.CloseKey(key)
+    except Exception:
+        return None
+
+
+def _runtime_dll_path() -> str:
+    """打包后 Python.Runtime.dll 的路径；源码环境返回空串。"""
+    if not getattr(sys, "frozen", False):
+        return ""
+    meipass = getattr(sys, "_MEIPASS", None)
+    if not meipass:
+        return ""
+    return os.path.join(meipass, "pythonnet", "runtime", "Python.Runtime.dll")
+
+
+def runtime_problem() -> str:
+    """返回空串表示运行时就绪；否则返回一段能直接给用户看的中文说明。
+
+    只在打包版强制校验程序集存在性与 .NET 版本；源码环境由 pip 环境保证，
+    缺了依赖会走 missing_deps 的那套提示。
+    """
+    if not getattr(sys, "frozen", False):
+        return ""
+
+    dll = _runtime_dll_path()
+    if dll:
+        if not os.path.exists(dll) or os.path.getsize(dll) < 100_000:
+            return (
+                "程序集文件缺失或不完整（Python.Runtime.dll）。\n\n"
+                "通常是安装包被杀毒软件拦截/隔离，或解压不完整。\n"
+                "请先在杀毒软件隔离区恢复被删的文件，然后重新完整下载并解压到本地文件夹再运行；\n"
+                "不要在压缩包内直接双击 exe。"
+            )
+
+    rel = _dotnet_release()
+    if rel is not None and rel < DOTNET_MIN_RELEASE:
+        return (
+            "系统 .NET Framework 版本过低（需要 4.7.2 以上，建议安装 4.8）。\n\n"
+            "请到微软官网下载并安装 .NET Framework 4.8 离线包，重启电脑后再启动本程序。"
+        )
+    return ""
+
+
+def native_error_dialog(title: str, message: str) -> None:
+    """用 Win32 MessageBoxW 弹一个错误框；零依赖，启动早期就能用。
+
+    不启 Tk、不碰 webview/clr，避免在运行时还没就绪时又踩一次导入崩溃。
+    """
+    try:
+        user32 = ctypes.windll.user32
+        MB_OK = 0x00000000
+        MB_ICONERROR = 0x00000010
+        MB_TOPMOST = 0x00040000
+        user32.MessageBoxW.argtypes = [
+            ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint]
+        user32.MessageBoxW.restype = ctypes.c_int
+        user32.MessageBoxW(None, message, title,
+                           MB_OK | MB_ICONERROR | MB_TOPMOST)
+    except Exception:
+        print(f"[环境检查] {title}: {message}", file=sys.stderr)

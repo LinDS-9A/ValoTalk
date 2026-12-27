@@ -1294,3 +1294,52 @@ def add_firewall_rule(port: int, name: str = FIREWALL_RULE) -> bool:
         return int(r) > 32
     except Exception:
         return False
+
+
+# ---------------- 系统剪贴板（不依赖 Tk 主窗） ----------------
+CF_UNICODETEXT = 13
+GMEM_MOVEABLE = 0x0002
+
+
+def set_clipboard_text(text: str) -> bool:
+    """把文本写入系统剪贴板（Unicode），零第三方依赖。
+
+    Web 模式下 ``self.root`` 是无界面桩，Tk 的 ``clipboard_append`` 是空实现；
+    这里直接走 Win32 剪贴板，不需要任何 Tk 窗口存在即可写入并被外部粘贴。
+    成功后全局内存块归系统所有，调用方不要再释放。
+    """
+    if text is None:
+        return False
+    data = str(text).encode("utf-16-le") + b"\x00\x00"
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+    k32.GlobalAlloc.restype = wintypes.HANDLE
+    k32.GlobalLock.argtypes = [wintypes.HANDLE]
+    k32.GlobalLock.restype = wintypes.LPVOID
+    k32.GlobalUnlock.argtypes = [wintypes.HANDLE]
+    k32.GlobalUnlock.restype = wintypes.BOOL
+    user32.OpenClipboard.argtypes = [wintypes.HWND]
+    user32.OpenClipboard.restype = wintypes.BOOL
+    user32.EmptyClipboard.restype = wintypes.BOOL
+    user32.SetClipboardData.argtypes = [wintypes.UINT, wintypes.HANDLE]
+    user32.SetClipboardData.restype = wintypes.HANDLE
+    user32.CloseClipboard.restype = wintypes.BOOL
+
+    if not user32.OpenClipboard(None):
+        return False
+    try:
+        user32.EmptyClipboard()
+        hmem = k32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+        if not hmem:
+            return False
+        locked = k32.GlobalLock(hmem)
+        if not locked:
+            return False
+        ctypes.memmove(locked, data, len(data))
+        k32.GlobalUnlock(hmem)
+        if not user32.SetClipboardData(CF_UNICODETEXT, hmem):
+            return False
+        return True
+    finally:
+        user32.CloseClipboard()

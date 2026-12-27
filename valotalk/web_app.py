@@ -865,6 +865,11 @@ class Bridge:
         webbrowser.open("https://valotalk.me")
         return {"ok": True}
 
+    def open_guide(self) -> dict:
+        import webbrowser
+        webbrowser.open("https://valotalk.me/guide.html")
+        return {"ok": True}
+
     def show_qr(self) -> dict:
         return {"ok": True}
 

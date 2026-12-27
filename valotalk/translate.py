@@ -17,6 +17,7 @@ from collections import OrderedDict
 import requests
 
 from . import terms as _terms
+from . import neterr
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36")
@@ -245,7 +246,11 @@ class Translator:
             try:
                 result = self._call(backend, send_text, src, dst)
             except Exception as exc:
-                self._last_error = f"{backend}: {_short(exc)}"
+                if backend == "llm":
+                    llm_host = self._get("translate.llm.base_url", "") or ""
+                    self._last_error = f"llm: {neterr.friendly_error(exc, llm_host)}"
+                else:
+                    self._last_error = f"{backend}: {_short(exc)}"
                 result = ""
             if result:
                 self.backend_used = backend
@@ -278,7 +283,7 @@ class Translator:
         try:
             out = self._via_llm(probe, "en", "zh-CN")
         except Exception as exc:
-            return False, f"LLM 调用异常: {exc}"
+            return False, neterr.friendly_error(exc, base)
         if out:
             self.backend_used = "llm"
             return True, out

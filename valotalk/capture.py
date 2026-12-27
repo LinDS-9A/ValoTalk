@@ -267,10 +267,11 @@ class SileroSegmenter:
         self.cur_gap_s = self.gap_min_s if self.adaptive else self.end_gap_s
 
         self.ok = False
+        self.error = None
         self._fn = None
         self._opts = None
         try:
-            from faster_whisper.vad import VadOptions, get_speech_timestamps
+            from faster_whisper.vad import VadOptions, get_speech_timestamps, get_vad_model
             self._fn = get_speech_timestamps
             self._opts = VadOptions(
                 threshold=float(cfg.get("silero_threshold", 0.5)),
@@ -278,9 +279,13 @@ class SileroSegmenter:
                 min_silence_duration_ms=int(cfg.get("silero_min_silence_ms", 220)),
                 speech_pad_ms=int(cfg.get("silero_pad_ms", 120)),
             )
+            # 真正触发 onnx 模型加载：光 import 成功不代表资源在位。
+            # 打包漏收 silero_vad_v6.onnx / onnxruntime 缺 DLL 时，这里会抛异常，
+            # 置 ok=False 让上层退回能量 VAD 并在日志里可见，而不是静默永不句。
+            get_vad_model()
             self.ok = True
         except Exception as exc:
-            self.error = str(exc)
+            self.error = f"{type(exc).__name__}: {exc}"
 
     # ---------------- 自适应 ---------------- 
     def _noise_outside(self, window: np.ndarray, spans) -> float:
@@ -376,7 +381,10 @@ class SileroSegmenter:
             return []
         try:
             return self._fn(audio, vad_options=self._opts, sampling_rate=self.sr) or []
-        except Exception:
+        except Exception as exc:
+            # 保留首次报错供上层日志排查；不反复覆盖，避免正常段被旧错误掩盖。
+            if self.error is None:
+                self.error = f"{type(exc).__name__}: {exc}"
             return []
 
     def _extract(self, audio: np.ndarray, force: bool = False) -> list[np.ndarray]:

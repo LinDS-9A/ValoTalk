@@ -542,7 +542,7 @@ function bindEvents() {
     if (big && big.src) $("dlg-group").hidden = false;
   });
   bindClick("dlg-group", () => { $("dlg-group").hidden = true; });
-  bindClick("btn-about-cfg", () => { showPage("cfg"); call("show_page", "cfg"); });
+  bindClick("btn-about-guide", () => call("open_guide"));
   bindClick("sponsor-img", () => {
     const big = $("sponsor-big");
     if (!big) return;

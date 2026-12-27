@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>使用教程 · ValoTalk 无畏契约实时翻译工具</title>
+<meta name="description" content="ValoTalk 图文教程：下载安装、首次使用、识别与语音配置、字幕与开关设置、常见问题与升级反馈。">
+<meta name="theme-color" content="#ECECF1">
+<link rel="icon" href="assets/icon.png" type="image/png">
+<style>
+:root{
+  --bg:#ECECF1; --bg2:#E7EEF8; --ink:#1D1D1F; --ink2:#5C5C66; --ink3:#8E8E99;
+  --blue:#0A7CFF; --blue-d:#0866D6; --blue-soft:#E3F0FF;
+  --card:#FFFFFF; --line:rgba(20,30,40,.09); --radius:18px;
+  --shadow:0 18px 40px -22px rgba(20,40,80,.28);
+  --crystal-bg:linear-gradient(180deg,rgba(255,255,255,.52),rgba(255,255,255,.16));
+  --crystal-line:1px solid rgba(255,255,255,.7);
+  --crystal-shadow:inset 0 1px 0 rgba(255,255,255,.92),inset 0 -1px 0 rgba(255,255,255,.3),0 14px 34px -12px rgba(40,80,150,.22);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  color:var(--ink); background:var(--bg); line-height:1.7; -webkit-font-smoothing:antialiased; overflow-x:hidden;
+}
+body::before{
+  content:""; position:fixed; inset:0; z-index:0; pointer-events:none;
+  background:
+    radial-gradient(900px 520px at 12% -10%, rgba(10,124,255,.14), transparent 60%),
+    radial-gradient(800px 500px at 100% 12%, rgba(10,124,255,.10), transparent 55%),
+    linear-gradient(180deg,var(--bg),var(--bg2));
+}
+a{color:inherit;text-decoration:none}
+main{position:relative}
+img{max-width:100%}
+.wrap{width:calc(100% - clamp(28px,5vw,80px)); margin-inline:auto; position:relative; z-index:2}
+
+/* ---------- 导航 ---------- */
+.nav{position:sticky; top:calc(env(safe-area-inset-top,0px) + 12px); z-index:50; margin:12px 16px 0;
+  border:1px solid rgba(255,255,255,.68); border-radius:20px;
+  background:linear-gradient(180deg,rgba(255,255,255,.44),rgba(255,255,255,.12));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.92),inset 0 -1px 0 rgba(255,255,255,.32),
+    0 14px 34px -12px rgba(40,80,150,.22);}
+.nav-inner{display:flex; align-items:center; justify-content:space-between; height:58px; padding:0 16px;
+  width:calc(100% - clamp(28px,5vw,80px)); margin-inline:auto}
+.brand{display:flex; align-items:center; gap:9px; font-weight:700; font-size:17px; letter-spacing:.01em}
+.brand .logo{width:30px;height:30px;border-radius:9px;display:block}
+.brand .name{display:inline-flex;align-items:baseline}
+.brand em{color:var(--blue);font-style:normal}
+.links{display:flex; gap:24px; font-size:14.5px; color:var(--ink2)}
+.links a{position:relative; padding:4px 0}
+.links a::after{content:"";position:absolute;left:0;bottom:0;width:0;height:1.5px;background:var(--blue);transition:width .25s}
+.links a:hover{color:var(--ink)}
+.links a:hover::after{width:100%}
+.links a.active{color:var(--ink);font-weight:600}
+.menu-btn{display:none;width:40px;height:40px;border:var(--crystal-line);border-radius:12px;background:var(--crystal-bg);cursor:pointer;position:relative;box-shadow:var(--crystal-shadow)}
+.menu-btn span{position:absolute;left:11px;right:11px;height:2px;background:var(--ink);border-radius:2px;transition:.2s}
+.menu-btn span:nth-child(1){top:15px}.menu-btn span:nth-child(2){bottom:15px}
+
+/* ---------- 页头 ---------- */
+.page-head{padding:clamp(30px,5vw,52px) 0 8px}
+.page-head .eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--blue);background:var(--blue-soft);border:1px solid rgba(10,124,255,.16);padding:5px 12px;border-radius:999px}
+.page-head h1{font-size:clamp(26px,3.6vw,36px);letter-spacing:-.01em;margin:16px 0 10px}
+.page-head p{color:var(--ink2);max-width:640px}
+
+/* ---------- 教程布局 ---------- */
+.guide-grid{display:grid;grid-template-columns:232px 1fr;gap:30px;padding:18px 0 56px;align-items:start}
+
+.toc{position:sticky;top:92px;display:grid;gap:4px}
+.toc-title{font-size:12.5px;font-weight:600;color:var(--ink3);letter-spacing:.06em;padding:6px 14px 8px}
+.toc a{display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:12px;color:var(--ink2);font-size:14.5px;transition:.15s}
+.toc a .n{width:20px;height:20px;border-radius:7px;background:var(--blue-soft);color:var(--blue);display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}
+.toc a:hover{color:var(--ink);background:rgba(255,255,255,.4)}
+.toc a.active{background:var(--blue-soft);color:var(--blue);font-weight:600}
+.toc a.active .n{background:var(--blue);color:#fff}
+
+.content{display:grid;gap:22px;min-width:0}
+.card{background:var(--crystal-bg);border:var(--crystal-line);border-radius:var(--radius);padding:clamp(20px,2.6vw,28px);box-shadow:var(--crystal-shadow)}
+.card h2{font-size:21px;letter-spacing:-.01em;margin-bottom:6px;scroll-margin-top:92px}
+.card .sub{color:var(--ink2);font-size:14.5px;margin-bottom:16px}
+.card h3{font-size:15.5px;margin:18px 0 8px}
+.card h3:first-of-type{margin-top:6px}
+.card p{color:var(--ink2);font-size:14.5px;margin:6px 0}
+.card ul,.card ol{margin:8px 0 8px 4px;display:grid;gap:8px}
+.card li{color:var(--ink2);font-size:14.5px;padding-left:4px}
+.card li b,.card p b{color:var(--ink)}
+.card li::marker{color:var(--blue)}
+
+.steps{counter-reset:step;display:grid;gap:12px;margin-top:12px}
+.steps .step{display:grid;grid-template-columns:30px 1fr;gap:12px;align-items:start}
+.steps .step .num{counter-increment:step;width:28px;height:28px;border-radius:9px;background:var(--blue);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px;margin-top:2px}
+.steps .step .num::before{content:counter(step)}
+.steps .step p{margin:2px 0}
+
+.tip{margin-top:14px;padding:12px 14px;border-radius:13px;background:var(--blue-soft);border:1px solid rgba(10,124,255,.16);color:var(--ink2);font-size:14px}
+.tip b{color:var(--blue)}
+
+.faq details{background:rgba(255,255,255,.35);border:var(--crystal-line);border-radius:16px;padding:4px 18px;box-shadow:var(--crystal-shadow)}
+.faq details + details{margin-top:12px}
+.faq summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px 0;font-weight:600;font-size:15px;color:var(--ink)}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";font-size:20px;color:var(--blue);font-weight:600}
+.faq details[open] summary::after{content:"–"}
+.faq details p{color:var(--ink2);font-size:14.5px;padding:0 0 15px}
+
+.kv{display:grid;gap:8px;margin:10px 0}
+.kv .row{display:grid;grid-template-columns:150px 1fr;gap:12px;padding:10px 14px;border-radius:13px;background:rgba(255,255,255,.32)}
+.kv .row .k{font-weight:600;font-size:14px}
+.kv .row .v{color:var(--ink2);font-size:14px}
+
+footer{padding:34px 0 44px;color:var(--ink3);font-size:13px;text-align:center}
+footer .fl{display:flex;gap:16px;justify-content:center;margin-bottom:10px}
+
+@media (max-width:900px){
+  .guide-grid{grid-template-columns:1fr;gap:18px}
+  .toc{position:static;display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+  .toc::-webkit-scrollbar{display:none}
+  .toc-title{display:none}
+  .toc a{white-space:nowrap;padding:8px 13px}
+  .kv .row{grid-template-columns:1fr;gap:4px}
+}
+@media (max-width:640px){
+  .links{position:absolute;top:64px;left:0;right:0;flex-direction:column;gap:4px;background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(255,255,255,.8));border:var(--crystal-line);border-radius:16px;padding:10px;display:none;box-shadow:var(--crystal-shadow)}
+  .links.open{display:flex}
+  .menu-btn{display:block}
+}
+</style>
+</head>
+<body>
+<header class="nav">
+  <div class="nav-inner">
+    <a class="brand" href="index.html"><img class="logo" src="assets/logo.png" alt="ValoTalk"><span class="name">Valo<em>Talk</em></span></a>
+    <nav class="links" id="navLinks">
+      <a href="index.html#features">功能</a>
+      <a href="index.html#how">上手</a>
+      <a href="guide.html" class="active">使用教程</a>
+      <a href="index.html#contact">联系</a>
+    </nav>
+    <button class="menu-btn" id="menuBtn" aria-label="打开菜单" aria-expanded="false"><span></span><span></span></button>
+  </div>
+</header>
+
+<main id="top">
+  <div class="wrap">
+    <div class="page-head">
+      <span class="eyebrow">图文教程</span>
+      <h1>从零开始，装好就能开黑</h1>
+      <p>按下面的顺序走一遍：下载安装 → 启动配置 → 开始翻译。遇到问题先看「常见问题」，再把运行日志发到反馈渠道。</p>
+    </div>
+
+    <div class="guide-grid">
+      <!-- 左侧目录 -->
+      <aside class="toc" id="toc">
+        <div class="toc-title">目录</div>
+        <a href="#download"><span class="n">1</span>下载教程</a>
+        <a href="#usage"><span class="n">2</span>使用教程</a>
+        <a href="#config"><span class="n">3</span>配置教程</a>
+        <a href="#faq"><span class="n">4</span>常见问题</a>
+        <a href="#update"><span class="n">5</span>升级与反馈</a>
+      </aside>
+
+      <!-- 右侧内容 -->
+      <div class="content">
+
+        <!-- 1 下载教程 -->
+        <section class="card" id="download">
+          <h2>1. 下载教程</h2>
+          <p class="sub">先拿到安装包并完成首次准备，再进入游戏。</p>
+
+          <h3>1.1 下载并解压</h3>
+          <ol class="steps">
+            <div class="step"><div class="num"></div><div><p>在首页选择<b>正式版</b>（推荐）或 <b>Beta 测试版</b>，下载对应 exe 压缩包。</p></div></div>
+            <div class="step"><div class="num"></div><div><p>把压缩包解压到任意文件夹，保持文件夹内文件完整，不要只单独抽出 exe。</p></div></div>
+            <div class="step"><div class="num"></div><div><p>首次启动建议<b>右键 → 以管理员身份运行</b>：程序需要管理员权限来模拟按键、抓取语音。</p></div></div>
+          </ol>
+
+          <h3>1.2 安装虚拟声卡（中译英语音需要）</h3>
+          <p>如果你只想看队友语音中文字幕，可以先跳过这一步；要把你说的中文译成语音送进游戏麦克风，需要一个免费的虚拟声卡 VB-CABLE。</p>
+          <ol class="steps">
+            <div class="step"><div class="num"></div><div><p>下载 VB-CABLE 驱动，右键管理员运行安装。</p></div></div>
+            <div class="step"><div class="num"></div><div><p>安装完成后<b>重启电脑</b>，让虚拟声卡生效。</p></div></div>
+          </ol>
+
+          <h3>1.3 等待识别模型下载</h3>
+          <p>首次启动会在后台下载本地语音识别模型（按所选档位约几十到两百 MB），下载完成前不能开始运行。模型只在本机使用，不上传音频。</p>
+          <div class="tip"><b>提示：</b>下载中途可以关闭程序，下次启动会自动续传；网络不稳时优先切到稳定网络再试。</div>
+        </section>
+
+        <!-- 2 使用教程 -->
+        <section class="card" id="usage">
+          <h2>2. 使用教程</h2>
+          <p class="sub">三条翻译链路各走各的：队友语音、你的发言、游戏聊天。</p>
+
+          <h3>2.1 选好音频设备</h3>
+          <div class="kv">
+            <div class="row"><div class="k">游戏输出</div><div class="v">采集队友说话声音的设备，一般选你正在听游戏声音的耳机/音箱。</div></div>
+            <div class="row"><div class="k">我的麦克风</div><div class="v">你自己说话的麦克风，用于把中文译成目标语言后送进游戏。</div></div>
+            <div class="row"><div class="k">TTS 输出</div><div class="v">语音合成输出到虚拟声卡（CABLE Input），再由游戏麦克风通道送出去。</div></div>
+          </div>
+
+          <h3>2.2 开始运行</h3>
+          <ol class="steps">
+            <div class="step"><div class="num"></div><div><p>设备和开关确认后，点击「开始」运行。</p></div></div>
+            <div class="step"><div class="num"></div><div><p><b>队友语音 → 中文字幕：</b>队友开口说话，识别结果实时上屏字幕。</p></div></div>
+            <div class="step"><div class="num"></div><div><p><b>我说中文 → 英文/日文：</b>按住说话键（默认 F2）说话，松开后翻译；开启语音后由 TTS 送进游戏麦克风，不开语音则只保留译文供复制粘贴。</p></div></div>
+            <div class="step"><div class="num"></div><div><p><b>左下角聊天翻译：</b>框选聊天区域后，英文聊天消息自动识别并翻成中文。</p></div></div>
+          </ol>
+
+          <h3>2.3 字幕调整</h3>
+          <ul>
+            <li><b>字号 / 位置：</b>在字幕设置里调整字号大小与摆放位置，避免遮挡关键画面。</li>
+            <li><b>字幕穿透鼠标：</b>开启后字幕悬浮在游戏画面上，不挡鼠标操作。</li>
+            <li><b>字幕显示原文：</b>需要对照原文时可开启，译文下方保留一句原句。</li>
+          </ul>
+        </section>
+
+        <!-- 3 配置教程 -->
+        <section class="card" id="config">
+          <h2>3. 配置教程</h2>
+          <p class="sub">识别模型、云端/本地、语音音色、功能开关都在程序内设置页调整。</p>
+
+          <h3>3.1 识别模型档位</h3>
+          <p>本地识别可选 <b>tiny / base / small / medium</b>：档位越小越快、越省 CPU，准确度略低；档位越大越准，但占用更高。配置一般够用，机器偏慢就往小档调。</p>
+
+          <h3>3.2 本地识别与云端识别</h3>
+          <ul>
+            <li><b>本地识别：</b>faster-whisper 离线可用，不上传任何音频，缺点是占用本机 CPU。</li>
+            <li><b>云端识别：</b>在模型配置里填好服务地址、密钥和模型名后启用，音频才会发到你配置的服务；想省 CPU 可以走云端。</li>
+            <li><b>云端失败回退本地：</b>在关于页可开关。关闭时云端识别出错就跳过这句、不占用 CPU 跑本地；开启后用本地模型兜底。</li>
+          </ul>
+
+          <h3>3.3 语音（TTS）与音色</h3>
+          <ul>
+            <li><b>中译英语音：</b>在关于页开关；关掉后只保留中文→英文译文，自己复制粘贴即可。</li>
+            <li><b>TTS 音色：</b>男声、女声、激情、冷静等多种音色可选，可在音色列表里试听后选用。</li>
+          </ul>
+
+          <h3>3.4 功能开关</h3>
+          <div class="kv">
+            <div class="row"><div class="k">队友语音 → 中文字幕</div><div class="v">是否采集并翻译队友说话。</div></div>
+            <div class="row"><div class="k">我说中文 → 英文译文</div><div class="v">是否翻译自己的发言。</div></div>
+            <div class="row"><div class="k">左下角聊天翻译</div><div class="v">是否对框选的聊天区域做截图翻译。</div></div>
+            <div class="row"><div class="k">框选聊天区</div><div class="v">在屏幕上框出游戏聊天框所在区域，OCR 只识别这一块。</div></div>
+            <div class="row"><div class="k">识别用 CPU</div><div class="v">不抢显卡，用 CPU 跑识别；显卡紧张时可开。</div></div>
+            <div class="row"><div class="k">复制译文到剪贴板</div><div class="v">翻译完成后自动把译文复制到剪贴板。</div></div>
+            <div class="row"><div class="k">手机遥控</div><div class="v">用手机浏览器连接本机，远程控制开始/停止等操作。</div></div>
+          </div>
+
+          <h3>3.5 模型配置库</h3>
+          <p>一套「地址 + 密钥」存一条，识别和大模型翻译共用；下面再分别挑选识别模型、翻译模型并启用。密钥只保存在本机配置里，不会随程序上传。</p>
+        </section>
+
+        <!-- 4 常见问题 -->
+        <section class="card faq" id="faq">
+          <h2>4. 常见问题</h2>
+          <p class="sub">按出现频率整理，对不上时请看第 5 节反馈渠道。</p>
+
+          <details open>
+            <summary>双击 exe 没反应 / 闪退？</summary>
+            <p>右键 → 以管理员身份运行。程序需要管理员权限来模拟按键和抓取语音，普通权限下可能启动失败。</p>
+          </details>
+          <details>
+            <summary>队友听不到我说的英文？</summary>
+            <p>检查 VALORANT 设置 → 声音 → 语音聊天，输入装置是否选成了 CABLE Output (VB-Audio Virtual Cable)；再确认 TTS 输出设备和虚拟声卡安装正确、已重启电脑。</p>
+          </details>
+          <details>
+            <summary>采集不到队友声音 / 没有字幕？</summary>
+            <p>在设置页把「游戏输出」选成你正在听游戏声音的耳机或音箱；确认队友语音字幕开关已开启，模型下载完成且程序处于运行状态。</p>
+          </details>
+          <details>
+            <summary>字幕显示不全？</summary>
+            <p>调大字幕字号，或重新框选聊天区域；位置可在字幕设置里贴回下方居中。</p>
+          </details>
+          <details>
+            <summary>模型下载失败 / 卡住？</summary>
+            <p>检查网络连接，重启程序会自动续传；本地识别模型首次下载需要一点时间，耐心等待即可。</p>
+          </details>
+          <details>
+            <summary>语音会不会被上传？</summary>
+            <p>使用本地识别时不上传任何音频；只有在设置页把语音识别切到云端后，对应音频才会发到你自己配置的服务。</p>
+          </details>
+          <details>
+            <summary>怎么更新到新版本？</summary>
+            <p>程序启动时自动检查更新；exe 版下载完成后点「立即重启」，由后台交换程序文件并自动重启，config、模型、缓存都会保留。也可以回到本站下载最新包覆盖。</p>
+          </details>
+        </section>
+
+        <!-- 5 升级与反馈 -->
+        <section class="card" id="update">
+          <h2>5. 升级与反馈</h2>
+          <p class="sub">遇到不稳定或有建议，把日志一并发来最容易定位。</p>
+
+          <h3>5.1 更新方式</h3>
+          <ul>
+            <li>程序内自动检查更新，下载完成后按提示重启即可。</li>
+            <li>更新只替换程序文件，<b>配置、模型、缓存、日志不参与交换</b>，升级后无需重新配置。</li>
+            <li>也可以在本站下载最新安装包，解压后覆盖旧文件夹。</li>
+          </ul>
+
+          <h3>5.2 运行日志在哪</h3>
+          <p>每次启动会生成一个带日期+时间的日志文件，位于程序目录下的 <b>logs/</b> 文件夹（形如 <code>valotalk-20261227-132549.log</code>）。反馈问题时附上这份日志，能看到采集、识别、翻译各环节卡在哪一步。</p>
+
+          <h3>5.3 反馈渠道</h3>
+          <ul>
+            <li>GitHub 仓库提交 Issue；</li>
+            <li>邮件：contact@lin-ds.cn；</li>
+            <li>Telegram：@B_leng；</li>
+            <li>QQ 交流群（首页可扫码）。</li>
+          </ul>
+          <div class="tip"><b>建议：</b>反馈时说明系统版本、所选识别方式（本地/云端）、出现问题的操作步骤，以及对应时间段的日志文件。</div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <div class="fl">
+    <a href="https://github.com/LinDS-9A/ValoTalk" target="_blank" rel="noopener">GitHub</a>
+    <a href="index.html#top">下载</a>
+    <a href="guide.html">使用教程</a>
+  </div>
+  © <span id="year">2026</span> ValoTalk · 无畏契约实时翻译工具 · MIT License
+</footer>
+
+<script>
+(function(){
+  var y=document.getElementById('year');
+  if(y) y.textContent=new Date().getFullYear();
+
+  var btn=document.getElementById('menuBtn'), nav=document.getElementById('navLinks');
+  if(btn&&nav){
+    btn.addEventListener('click',function(){
+      var open=nav.classList.toggle('open');
+      btn.setAttribute('aria-expanded',open?'true':'false');
+    });
+    nav.addEventListener('click',function(e){
+      if(e.target.tagName==='A'){nav.classList.remove('open');btn.setAttribute('aria-expanded','false');}
+    });
+    document.addEventListener('click',function(e){
+      if(!nav.contains(e.target)&&!btn.contains(e.target)){nav.classList.remove('open');btn.setAttribute('aria-expanded','false');}
+    });
+  }
+
+  // 目录滚动高亮
+  var tocLinks=document.querySelectorAll('#toc a');
+  var sections=document.querySelectorAll('.content section[id]');
+  if('IntersectionObserver' in window&&sections.length){
+    var spy=new IntersectionObserver(function(es){
+      es.forEach(function(en){
+        if(en.isIntersecting){
+          var id=en.target.id;
+          tocLinks.forEach(function(a){
+            var on=a.getAttribute('href')==='#'+id;
+            a.classList.toggle('active',on);
+          });
+        }
+      });
+    },{rootMargin:'-20% 0px -70% 0px'});
+    sections.forEach(function(s){spy.observe(s);});
+  }
+})();
+</script>
+</body>
+</html>

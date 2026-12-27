@@ -44,6 +44,7 @@ import numpy as np
 import requests
 
 from . import callouts
+from . import neterr
 
 __all__ = ["CloudASR", "fix_ja_terms", "PROVIDERS", "guess_provider"]
 
@@ -296,7 +297,7 @@ class CloudASR:
             self.log(f"[云端ASR] {self.describe()} 预热完成 {time.time()-t0:.1f}s")
             return True
         except Exception as exc:
-            self.last_error = f"预热失败: {type(exc).__name__}: {str(exc)[:100]}"
+            self.last_error = _friendly_error(exc, self.provider, self.base_url)
             return False
 
     def close(self) -> None:
@@ -434,32 +435,5 @@ def _clean(text: str) -> str:
 
 
 def _friendly_error(exc: Exception, provider: str, base_url: str) -> str:
-    """把 HTTP 报错翻译成用户能看懂的一句话。"""
-    msg = str(exc)
-    code = ""
-    m = None
-    import re
-    m = re.match(r"HTTP (\d{3}):", msg)
-    if m:
-        code = m.group(1)
-
-    host = base_url.split("//")[-1].split("/")[0]
-
-    if code in ("401", "403"):
-        if provider == "deepseek":
-            return ("这家（DeepSeek）官方没有语音识别接口，密钥再对也没用 —— "
-                    "识别请换阿里云百炼 / OpenAI 兼容的服务")
-        return f"{host} 拒绝了这把密钥（HTTP {code}）：key 填错，或者这个 key 没开通语音识别"
-    if code == "404":
-        return (f"{host} 没有这个识别接口（HTTP 404）：地址可能不是 OpenAI 兼容的 /v1，"
-                "或者这家根本不提供语音识别")
-    if code == "400":
-        detail = msg.split(":", 1)[-1].strip()[:120] if ":" in msg else ""
-        return f"{host} 说请求不对（HTTP 400）：{detail}"
-    if code == "429":
-        return f"{host} 限流了（HTTP 429），等一会儿再试或换一家"
-    if "Timeout" in msg or "timed out" in msg.lower():
-        return f"{host} 连不上或太慢（超时）"
-    if "Connection" in msg or "NameResolution" in msg or "SSL" in msg:
-        return f"{host} 连不上：检查网络，或者 base_url 写错"
-    return msg[:160]
+    """把连接/HTTP 报错翻译成用户能看懂的一句话（归类见 neterr）。"""
+    return neterr.friendly_error(exc, base_url, provider)

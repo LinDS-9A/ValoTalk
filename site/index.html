@@ -100,15 +100,6 @@ h2{font-size:28px;letter-spacing:-.01em; margin:16px 0 10px}
 .step h3{font-size:15px;margin-bottom:6px}
 .step p{color:var(--ink2);font-size:14px}
 
-/* ---------- FAQ ---------- */
-.faq{display:grid;gap:12px;margin-top:28px}
-details{background:var(--crystal-bg);border:var(--crystal-line);border-radius:16px;padding:4px 18px;box-shadow:var(--crystal-shadow)}
-summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 0;font-weight:600;font-size:15px}
-summary::-webkit-details-marker{display:none}
-summary::after{content:"+";font-size:20px;color:var(--blue);font-weight:600}
-details[open] summary::after{content:"–"}
-details p{color:var(--ink2);font-size:14.5px;padding:0 0 16px}
-
 /* ---------- 联系 ---------- */
 .contact-row{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
 .contact-row a{background:var(--crystal-bg);border:var(--crystal-line);border-radius:14px;padding:12px 18px;font-size:14.5px;color:var(--ink2);display:inline-flex;gap:8px;align-items:center;box-shadow:var(--crystal-shadow)}
@@ -254,7 +245,7 @@ footer .fl{display:flex;gap:16px;justify-content:center;margin-bottom:10px}
     <nav class="links" id="navLinks">
       <a href="#features">功能</a>
       <a href="#how">上手</a>
-      <a href="#faq">常见问题</a>
+      <a href="guide.html">使用教程</a>
       <a href="#contact">联系</a>
     </nav>
     <button class="menu-btn" id="menuBtn" aria-label="打开菜单" aria-expanded="false"><span></span><span></span></button>
@@ -397,38 +388,6 @@ footer .fl{display:flex;gap:16px;justify-content:center;margin-bottom:10px}
         <h3>游戏内设置</h3>
         <p>VALORANT 语音聊天输入装置选择 CABLE Output，即可开始。</p>
       </div>
-    </div>
-  </section>
-
-  <!-- FAQ -->
-  <section id="faq" class="wrap">
-    <span class="eyebrow">常见问题</span>
-    <h2>用之前可能想问的</h2>
-    <div class="faq">
-      <details>
-        <summary>双击 exe 没反应 / 闪退？</summary>
-        <p>右键 → 以管理员身份运行。程序需要管理员权限来模拟按键和抓取语音，普通权限下可能启动失败。</p>
-      </details>
-      <details>
-        <summary>队友听不到我说的英文？</summary>
-        <p>检查 VALORANT 设置 → 声音 → 语音聊天，输入装置是否选成了 CABLE Output (VB-Audio Virtual Cable)。</p>
-      </details>
-      <details>
-        <summary>字幕显示不全？</summary>
-        <p>调整字幕字号，或在程序里重新框选聊天区域；位置可在字幕设置里贴回下方居中。</p>
-      </details>
-      <details>
-        <summary>模型下载失败 / 卡住？</summary>
-        <p>检查网络连接，重新启动程序会自动续传；本地识别模型约 200MB，首次下载需要一点时间。</p>
-      </details>
-      <details>
-        <summary>怎么更新到新版本？</summary>
-        <p>程序启动时自动检查更新；exe 版下载完成后点「立即重启」由后台交换程序文件并自动重启，config、模型、缓存都会保留。也可以回到本站下载最新包覆盖。</p>
-      </details>
-      <details>
-        <summary>语音会不会被上传？</summary>
-        <p>使用本地识别时不上传任何音频；只有在配置页把语音识别切到云端后，对应音频才会发到你配置的服务。</p>
-      </details>
     </div>
   </section>
 

@@ -70,7 +70,7 @@ class LifecycleMixin:
                     self.log(f"[云端ASR] {self.asr_cloud.describe()} 就绪"
                              f"（音频会发送到该服务识别）")
                 else:
-                    self.log(f"[云端ASR] {self.asr_cloud.last_error}，降级用本地识别")
+                    self.log(f"[云端ASR] 预热失败：{self.asr_cloud.last_error}，降级用本地识别")
             # 3) 常用喊话的英文语音先合成好，游戏里命中时零延迟
             #    语音功能关闭时跳过 TTS 预热
             if self._voice_enabled():
@@ -86,7 +86,8 @@ class LifecycleMixin:
         if getattr(seg, "ok", False):
             self.log("断句: Silero VAD（只把人声送去做识别）")
             return seg
-        self.log("断句: Silero 不可用，退回能量 VAD —— 背景音大时会失准")
+        reason = getattr(seg, "error", None) or "初始化失败"
+        self.log(f"断句: Silero 不可用，退回能量 VAD —— {reason}；背景音大时会失准")
         return capture.Segmenter(vad)
 
     def _start_capture(self) -> None:
